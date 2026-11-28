@@ -34,6 +34,7 @@ services:
       - key: EXIGIR_AUTORIZACAO_GERENTE
         value: 'true'
       - key: JWT_SECRET
+        value: "sabor-de-abracosecret2024!@#extended"
         sync: false
       - key: SENTRY_DSN
         sync: false
