@@ -1,68 +1,51 @@
-# Somente ambiente de teste. Criar um NOVO Blueprint, separado da produção.
+# Demo público. O MongoDB roda somente em memória: não configurar MONGO_URI.
 services:
   - type: web
     runtime: node
-    name: pdv-cafe-api-teste-off-delivery
-    branch: feature/pwa-offline-sincronizacao
-    region: oregon
-    plan: free
+    name: restaurante-pdv-api
     rootDir: back-end
     buildCommand: npm ci --omit=dev
     startCommand: npm start
-    healthCheckPath: /api
+    healthCheckPath: /health
+    plan: free
     envVars:
       - key: NODE_VERSION
         value: '22'
       - key: NODE_ENV
         value: production
-      - key: MONGO_URI
-        sync: false
-      - key: MONGO_DB_NAME
-        value: TesteOffDelivery
       - key: PDV_DEMO_MODE
         value: 'true'
       - key: PDV_DEMO_PUBLIC
         value: 'true'
+      - key: PDV_DEMO_EPHEMERAL_DB
+        value: 'true'
+      - key: MONGO_DB_NAME
+        value: RestaurantePdvDemo
       - key: PDV_DEMO_DATABASE_NAME
-        value: TesteOffDelivery
+        value: RestaurantePdvDemo
+      - key: MONGOMS_VERSION
+        value: 8.0.17
       - key: ADMIN_USERNAME
         value: admin
       - key: ADMIN_PASSWORD
-        sync: false
-      - key: DELIVERY_ADMIN_EMAIL
-        sync: false
-      - key: DELIVERY_ADMIN_PASSWORD
-        sync: false
-      - key: FRONTEND_URL
-        value: https://pdv-delivery-9j0a.onrender.com
-      - key: DELIVERY_PUBLIC_URL
-        value: https://pdv-delivery-9j0a.onrender.com
-      - key: EXIGIR_AUTORIZACAO_GERENTE
-        value: 'true'
+        generateValue: true
       - key: JWT_SECRET
-        value: "sabor-de-abracosecret2024!@#extended"
-        sync: false
-      - key: SENTRY_DSN
-        sync: false
+        generateValue: true
+      - key: FRONTEND_URL
+        value: https://restaurante-pdv.onrender.com
 
   - type: web
     runtime: static
-    name: pdv-cafe-web-teste-off-delivery
-    branch: feature/pwa-offline-sincronizacao
+    name: restaurante-pdv
     rootDir: front-end
-    # Render não interpola valores YAML. A URL pública recebe /api no build.
-    buildCommand: npm ci && VITE_API_URL="${API_PUBLIC_URL%/}/api" npm run build
+    buildCommand: npm ci && npm run build
     staticPublishPath: dist
     routes:
       - type: rewrite
         source: /*
         destination: /index.html
     envVars:
-      - key: NODE_VERSION
-        value: '22'
-      - key: API_PUBLIC_URL
-        value: https://pdv-completo-z6ly.onrender.com
+      - key: VITE_API_URL
+        value: https://restaurante-pdv-api.onrender.com/api
       - key: VITE_DEMO_MODE
         value: 'true'
-      - key: VITE_SENTRY_DSN
-        sync: false

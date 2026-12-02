@@ -4,6 +4,7 @@
   "private": true,
   "description": "Sabor de Abraço - Sistema de PDV (MERN)",
   "scripts": {
+    "build": "node scripts/build-render-test.cjs",
     "dev:backend": "npm --prefix back-end run dev",
     "dev:frontend": "npm --prefix front-end run dev",
     "start": "node back-end/server.js",

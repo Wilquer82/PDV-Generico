@@ -41,16 +41,16 @@ Crie `back-end/.env` a partir de `.env.example` e informe `MONGO_URI`. Se ainda 
 
 ### Modo de demonstração
 
-Para entrar automaticamente como administrador sem preencher login e senha localmente, copie `back-end/.env.example` para `back-end/.env` e `front-end/.env.example` para `front-end/.env.local`, depois configure `PDV_DEMO_MODE=true` e `VITE_DEMO_MODE=true`, respectivamente. O acesso público sem login só está habilitado no Blueprint de teste do Render: a API exige `PDV_DEMO_PUBLIC=true` e que `MONGO_DB_NAME` corresponda exatamente a `PDV_DEMO_DATABASE_NAME`. Use exclusivamente o banco `TesteOffDelivery` vazio e uma credencial MongoDB dedicada, sem importar dados reais. Não habilite esses valores no Blueprint ou banco de produção.
+Para entrar automaticamente como administrador sem preencher login e senha localmente, copie `back-end/.env.example` para `back-end/.env` e `front-end/.env.example` para `front-end/.env.local`, depois configure `PDV_DEMO_MODE=true` e `VITE_DEMO_MODE=true`, respectivamente. O Blueprint do Render habilita acesso público somente com `PDV_DEMO_PUBLIC=true` e `PDV_DEMO_EPHEMERAL_DB=true`. Nesse modo, a API usa MongoDB em memória sem `MONGO_URI`; os dados somem quando o serviço reinicia. Não habilite essas opções em produção com dados reais.
 
 ## Deploy no Render
 
-O repositório inclui `render.yaml` para criar o front-end estático e a API Node.js pelo fluxo **New + Blueprint**. No Render, conecte este repositório e informe a variável secreta `MONGO_URI` da instância MongoDB. Para um banco novo, também configure `ADMIN_PASSWORD` com pelo menos 12 caracteres. O Blueprint do Render é apenas para teste e ativa o demo público sobre um banco isolado; nunca o sincronize com os serviços ou banco de produção. As URLs configuradas são:
+O repositório inclui `render.yaml` para criar o front-end estático e a API Node.js pelo fluxo **New + Blueprint**. Ele configura um demo sem banco externo: o MongoDB é iniciado em memória no backend e perde os dados ao reiniciar. Não informe `MONGO_URI` nem conecte dados reais nesse Blueprint. As URLs configuradas são:
 
-- API e frontend de produção (login normal): `https://pdv-cafe-api-willplacetech.onrender.com` e `https://sabordabraco.onrender.com`
-- Demo de teste no Render: `https://pdv-delivery-9j0a.onrender.com` (API configurada pelo Blueprint)
+- Frontend: `https://restaurante-pdv.onrender.com`
+- API: `https://restaurante-pdv-api.onrender.com`
 
-Após salvar a `MONGO_URI`, o Render executa os dois deploys automaticamente. Não coloque essa URI no GitHub.
+O Blueprint gera as senhas de administrador e JWT no Render. Não habilite o acesso público/demo no serviço de produção.
 
 ## Validação das correções
 

@@ -6,6 +6,7 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const colors = require('colors');
 const path = require('path'); // ← ADICIONADO
+const fs = require('fs');
 const connectDB = require('./db');
 const { initializeAuth } = require('./utils/authConfig');
 const provisionarAdmin = require('./utils/provisionarAdmin');
@@ -127,16 +128,28 @@ app.get('/health', (req, res) => {
 // ============================================================
 // ↓↓↓ CORREÇÃO DOS 404 — Frontend SPA (Vite/React) ↓↓↓
 // ============================================================
-// 1) Serve os arquivos estáticos do build (pasta dist do Vite)
-//    Se seu build estiver em outra pasta (ex: build, client/dist),
-//    ajuste o caminho abaixo.
-app.use(express.static(path.join(__dirname, 'dist')));
+// 1) Serve o frontend publicado pelo build. Aceita também o dist legado
+//    já salvo em back-end/dist.
+const distDir = fs.existsSync(path.join(__dirname, 'dist', 'index.html'))
+  ? path.join(__dirname, 'dist')
+  : path.join(__dirname, '..', 'front-end', 'dist');
+
+app.use((req, res, next) => {
+  if (req.path === '/index.html' || req.path === '/version.json') {
+    res.setHeader('Cache-Control', 'no-store');
+  } else if (req.path.startsWith('/assets/')) {
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  }
+  next();
+});
+app.use(express.static(distDir, { index: false }));
 
 // 2) Catch-all: qualquer rota GET que não seja /api/* nem arquivo
 //    estático devolve o index.html, e o React Router cuida da navegação.
 //    Fica DEPOIS das rotas de API para não interceptá-las.
 app.get('*', (req, res) => {
-  res.sendFile(path.join(__dirname, 'dist', 'index.html'));
+  res.setHeader('Cache-Control', 'no-store');
+  res.sendFile(path.join(distDir, 'index.html'));
 });
 // ============================================================
 
@@ -153,9 +166,24 @@ const startServer = async () => {
   await provisionarAdmin();
   await require('./utils/provisionarDeliveryAdmin')();
   require('./utils/deliveryOutbox').iniciar();
-  app.listen(PORT, () => {
+  const server = app.listen(PORT, () => {
     console.log(`Servidor rodando na porta ${PORT}`.yellow.bold);
   });
+  if (connectDB.isEphemeralDemoEnabled(process.env)) {
+    let shuttingDown = false;
+    const shutdown = () => {
+      if (shuttingDown) return;
+      shuttingDown = true;
+      server.close(() => {
+        connectDB.stopEphemeralDemoDatabase().catch(error => {
+          console.error(`Erro ao encerrar o banco de demonstração: ${error.message}`.red.bold);
+          process.exitCode = 1;
+        });
+      });
+    };
+    process.once('SIGINT', shutdown);
+    process.once('SIGTERM', shutdown);
+  }
 };
 
 if (require.main === module) {

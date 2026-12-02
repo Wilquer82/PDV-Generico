@@ -29,13 +29,13 @@
     "jsonwebtoken": "^9.0.3",
     "lru-cache": "^10.4.3",
     "mongodb": "^7.5.0",
-    "mongoose": "^8.24.3",
+    "mongodb-memory-server": "^11.2.0",
+    "mongoose": "^8.24.12",
     "morgan": "^1.11.0"
   },
   "devDependencies": {
     "cross-env": "^10.1.0",
     "jest": "^30.5.2",
-    "mongodb-memory-server": "^11.2.0",
     "supertest": "^7.2.2"
   }
 }
