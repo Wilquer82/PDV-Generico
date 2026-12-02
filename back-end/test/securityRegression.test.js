@@ -9,6 +9,205 @@ const response = () => ({
   json(body) { this.body = body; return this; },
 });
 
+test('modo demo autentica como administrador apenas em chamadas locais de desenvolvimento', async () => {
+  const auth = require('../middleware/auth');
+  const previous = {
+    demo: process.env.PDV_DEMO_MODE,
+    public: process.env.PDV_DEMO_PUBLIC,
+    demoDatabase: process.env.PDV_DEMO_DATABASE_NAME,
+    database: process.env.MONGO_DB_NAME,
+    nodeEnv: process.env.NODE_ENV,
+  };
+  const originalFindOne = User.findOne;
+  const admin = { _id: '507f1f77bcf86cd799439011', username: 'admin-demo', tenantId: 'tenant-demo', tokenVersion: 2 };
+  let nextCalled = false;
+  const req = {
+    headers: { host: 'localhost:5000' },
+    socket: { remoteAddress: '::ffff:127.0.0.1' },
+  };
+  const res = response();
+  process.env.PDV_DEMO_MODE = 'true';
+  process.env.PDV_DEMO_PUBLIC = 'false';
+  process.env.NODE_ENV = 'development';
+  User.findOne = () => ({
+    sort() { return this; },
+    select() { return this; },
+    lean: async () => admin,
+  });
+
+  try {
+    await auth(req, res, () => { nextCalled = true; });
+    assert.equal(nextCalled, true);
+    assert.deepEqual(req.user, {
+      id: admin._id,
+      username: admin.username,
+      role: 'admin',
+      tokenVersion: admin.tokenVersion,
+      tenantId: admin.tenantId,
+    });
+  } finally {
+    User.findOne = originalFindOne;
+    if (previous.demo === undefined) delete process.env.PDV_DEMO_MODE;
+    else process.env.PDV_DEMO_MODE = previous.demo;
+    if (previous.public === undefined) delete process.env.PDV_DEMO_PUBLIC;
+    else process.env.PDV_DEMO_PUBLIC = previous.public;
+    if (previous.demoDatabase === undefined) delete process.env.PDV_DEMO_DATABASE_NAME;
+    else process.env.PDV_DEMO_DATABASE_NAME = previous.demoDatabase;
+    if (previous.database === undefined) delete process.env.MONGO_DB_NAME;
+    else process.env.MONGO_DB_NAME = previous.database;
+    if (previous.nodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previous.nodeEnv;
+  }
+});
+
+test('modo demo nega chamadas remotas sem a configuração segura do banco de demonstração', async () => {
+  const auth = require('../middleware/auth');
+  const previous = {
+    demo: process.env.PDV_DEMO_MODE,
+    public: process.env.PDV_DEMO_PUBLIC,
+    demoDatabase: process.env.PDV_DEMO_DATABASE_NAME,
+    database: process.env.MONGO_DB_NAME,
+    nodeEnv: process.env.NODE_ENV,
+  };
+  const originalFindOne = User.findOne;
+  let queried = false;
+  let nextCalled = false;
+  User.findOne = () => { queried = true; throw new Error('Não deveria consultar o administrador'); };
+  process.env.PDV_DEMO_MODE = 'true';
+  process.env.PDV_DEMO_PUBLIC = 'false';
+  delete process.env.PDV_DEMO_DATABASE_NAME;
+  delete process.env.MONGO_DB_NAME;
+
+  try {
+    for (const testCase of [
+      { nodeEnv: 'development', address: '192.168.1.20', host: 'localhost:5000' },
+      { nodeEnv: 'development', address: '127.0.0.1', host: 'demo.example:5000' },
+      { nodeEnv: 'production', address: '127.0.0.1', host: 'localhost:5000' },
+      {
+        nodeEnv: 'production',
+        address: '10.0.0.5',
+        host: 'demo.example',
+        public: 'true',
+        demoDatabase: 'TesteOffDelivery',
+        database: 'Production',
+      },
+    ]) {
+      process.env.NODE_ENV = testCase.nodeEnv;
+      process.env.PDV_DEMO_PUBLIC = testCase.public || 'false';
+      if (testCase.demoDatabase) process.env.PDV_DEMO_DATABASE_NAME = testCase.demoDatabase;
+      else delete process.env.PDV_DEMO_DATABASE_NAME;
+      if (testCase.database) process.env.MONGO_DB_NAME = testCase.database;
+      else delete process.env.MONGO_DB_NAME;
+      const res = response();
+      nextCalled = false;
+      await auth({
+        headers: { host: testCase.host },
+        socket: { remoteAddress: testCase.address },
+      }, res, () => { nextCalled = true; });
+      assert.equal(res.statusCode, 401);
+      assert.equal(nextCalled, false);
+    }
+    assert.equal(queried, false);
+  } finally {
+    User.findOne = originalFindOne;
+    if (previous.demo === undefined) delete process.env.PDV_DEMO_MODE;
+    else process.env.PDV_DEMO_MODE = previous.demo;
+    if (previous.public === undefined) delete process.env.PDV_DEMO_PUBLIC;
+    else process.env.PDV_DEMO_PUBLIC = previous.public;
+    if (previous.demoDatabase === undefined) delete process.env.PDV_DEMO_DATABASE_NAME;
+    else process.env.PDV_DEMO_DATABASE_NAME = previous.demoDatabase;
+    if (previous.database === undefined) delete process.env.MONGO_DB_NAME;
+    else process.env.MONGO_DB_NAME = previous.database;
+    if (previous.nodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previous.nodeEnv;
+  }
+});
+
+test('modo demo público autentica admin no deploy somente com banco demo correspondente', async () => {
+  const auth = require('../middleware/auth');
+  const previous = {
+    demo: process.env.PDV_DEMO_MODE,
+    public: process.env.PDV_DEMO_PUBLIC,
+    demoDatabase: process.env.PDV_DEMO_DATABASE_NAME,
+    database: process.env.MONGO_DB_NAME,
+    nodeEnv: process.env.NODE_ENV,
+  };
+  const originalFindOne = User.findOne;
+  const admin = { _id: '507f1f77bcf86cd799439011', username: 'admin-demo', tokenVersion: 0 };
+  const req = {
+    headers: { host: 'pdv-demo.onrender.com' },
+    socket: { remoteAddress: '10.0.0.5' },
+  };
+  const res = response();
+  let nextCalled = false;
+  process.env.PDV_DEMO_MODE = 'true';
+  process.env.PDV_DEMO_PUBLIC = 'true';
+  process.env.PDV_DEMO_DATABASE_NAME = 'TesteOffDelivery';
+  process.env.MONGO_DB_NAME = 'TesteOffDelivery';
+  process.env.NODE_ENV = 'production';
+  User.findOne = () => ({
+    sort() { return this; },
+    select() { return this; },
+    lean: async () => admin,
+  });
+
+  try {
+    await auth(req, res, () => { nextCalled = true; });
+    assert.equal(nextCalled, true);
+    assert.equal(req.user.role, 'admin');
+    assert.equal(req.user.username, admin.username);
+  } finally {
+    User.findOne = originalFindOne;
+    if (previous.demo === undefined) delete process.env.PDV_DEMO_MODE;
+    else process.env.PDV_DEMO_MODE = previous.demo;
+    if (previous.public === undefined) delete process.env.PDV_DEMO_PUBLIC;
+    else process.env.PDV_DEMO_PUBLIC = previous.public;
+    if (previous.demoDatabase === undefined) delete process.env.PDV_DEMO_DATABASE_NAME;
+    else process.env.PDV_DEMO_DATABASE_NAME = previous.demoDatabase;
+    if (previous.database === undefined) delete process.env.MONGO_DB_NAME;
+    else process.env.MONGO_DB_NAME = previous.database;
+    if (previous.nodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previous.nodeEnv;
+  }
+});
+
+test('modo demo informa quando não existe administrador ativo', async () => {
+  const auth = require('../middleware/auth');
+  const previous = {
+    demo: process.env.PDV_DEMO_MODE,
+    public: process.env.PDV_DEMO_PUBLIC,
+    nodeEnv: process.env.NODE_ENV,
+  };
+  const originalFindOne = User.findOne;
+  const req = {
+    headers: { host: '127.0.0.1:5000' },
+    socket: { remoteAddress: '127.0.0.1' },
+  };
+  const res = response();
+  process.env.PDV_DEMO_MODE = 'true';
+  process.env.PDV_DEMO_PUBLIC = 'false';
+  process.env.NODE_ENV = 'development';
+  User.findOne = () => ({
+    sort() { return this; },
+    select() { return this; },
+    lean: async () => null,
+  });
+
+  try {
+    await auth(req, res, () => {});
+    assert.equal(res.statusCode, 503);
+    assert.match(res.body.msg, /administrador ativo/);
+  } finally {
+    User.findOne = originalFindOne;
+    if (previous.demo === undefined) delete process.env.PDV_DEMO_MODE;
+    else process.env.PDV_DEMO_MODE = previous.demo;
+    if (previous.public === undefined) delete process.env.PDV_DEMO_PUBLIC;
+    else process.env.PDV_DEMO_PUBLIC = previous.public;
+    if (previous.nodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previous.nodeEnv;
+  }
+});
+
 test('a chave pública antiga nunca autentica um administrador', () => {
   const auth = require('../middleware/auth');
   const token = jwt.sign({ role: 'admin' }, 'desenvolvimento-altere-esta-chave');

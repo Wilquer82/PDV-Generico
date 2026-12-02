@@ -19,6 +19,12 @@ services:
         sync: false
       - key: MONGO_DB_NAME
         value: TesteOffDelivery
+      - key: PDV_DEMO_MODE
+        value: 'true'
+      - key: PDV_DEMO_PUBLIC
+        value: 'true'
+      - key: PDV_DEMO_DATABASE_NAME
+        value: TesteOffDelivery
       - key: ADMIN_USERNAME
         value: admin
       - key: ADMIN_PASSWORD
@@ -56,5 +62,7 @@ services:
         value: '22'
       - key: API_PUBLIC_URL
         value: https://pdv-completo-z6ly.onrender.com
+      - key: VITE_DEMO_MODE
+        value: 'true'
       - key: VITE_SENTRY_DSN
         sync: false

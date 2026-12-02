@@ -4,7 +4,46 @@ const User = require('../models/User');
 const AuthSession = require('../models/AuthSession');
 const { getJwtSecret } = require('../utils/authConfig');
 
+const isLoopbackAddress = address => address === '::1'
+  || address === '127.0.0.1'
+  || address?.startsWith('::ffff:127.');
+
+const isLocalDemoRequest = req => process.env.PDV_DEMO_MODE === 'true'
+  && process.env.NODE_ENV !== 'production'
+  && isLoopbackAddress(req.socket?.remoteAddress)
+  && /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(req.headers.host || '');
+
+const isPublicDemoRequest = () => {
+  const demoDatabase = process.env.PDV_DEMO_DATABASE_NAME;
+  return process.env.PDV_DEMO_MODE === 'true'
+    && process.env.PDV_DEMO_PUBLIC === 'true'
+    && process.env.NODE_ENV === 'production'
+    && typeof demoDatabase === 'string'
+    && /^[A-Za-z0-9_-]{1,63}$/.test(demoDatabase)
+    && process.env.MONGO_DB_NAME === demoDatabase;
+};
+
 const auth = async (req, res, next) => {
+  if (isLocalDemoRequest(req) || isPublicDemoRequest()) {
+    try {
+      const user = await User.findOne({ role: 'admin', ativo: { $ne: false } })
+        .sort({ _id: 1 })
+        .select('username tenantId tokenVersion')
+        .lean();
+      if (!user) return res.status(503).json({ msg: 'O modo demo exige um administrador ativo no banco de dados' });
+      req.user = {
+        id: String(user._id),
+        username: user.username,
+        role: 'admin',
+        tokenVersion: user.tokenVersion ?? 0,
+      };
+      if (user.tenantId) req.user.tenantId = String(user.tenantId);
+      return next();
+    } catch (error) {
+      return next(error);
+    }
+  }
+
   const token = req.headers.authorization?.startsWith('Bearer ')
     ? req.headers.authorization.slice(7)
     : null;

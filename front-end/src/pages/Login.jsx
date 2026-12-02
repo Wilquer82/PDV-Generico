@@ -10,7 +10,7 @@ export default function Login() {
   const [imagemAtiva, setImagemAtiva] = useState(0);
   const [installPrompt, setInstallPrompt] = useState(null);
   const [showInstallButton, setShowInstallButton] = useState(false);
-  const { login, user } = useContext(AuthContext);
+  const { login, user, demoMode } = useContext(AuthContext);
   const { isDark, toggleTheme } = useContext(ThemeContext);
   const { showToast } = useToast();
   const [loading, setLoading] = useState(false);
@@ -39,6 +39,15 @@ export default function Login() {
   }, [imagensMarca.length, showToast]);
 
   if (user) return <Navigate to={user.role === 'admin' ? '/dashboard' : '/pdv'} replace />;
+  if (demoMode) {
+    return (
+      <main className="login-shell" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24 }}>
+        <p role="alert" style={{ maxWidth: 480, textAlign: 'center' }}>
+          Modo demo indisponível. Confirme se a API de demonstração está ativa e se há um administrador configurado no banco demo.
+        </p>
+      </main>
+    );
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault();

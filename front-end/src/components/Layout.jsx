@@ -94,7 +94,7 @@ const pageIcons = {
 };
 
 export default function Layout({ children }) {
-  const { user, logout } = useContext(AuthContext);
+  const { user, logout, demoMode } = useContext(AuthContext);
   const { isDark, toggleTheme } = useContext(ThemeContext);
   const navigate = useNavigate();
   const location = useLocation();
@@ -291,8 +291,9 @@ export default function Layout({ children }) {
             <span style={{ maxWidth: 70, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {user?.username}
             </span>
+            {demoMode && <span aria-label="Modo demonstração" style={{ fontSize: 9, fontWeight: 800, letterSpacing: '.04em' }}>DEMO</span>}
           </div>
-          <button onClick={() => setShowConfirm(true)} style={{
+          {!demoMode && <button onClick={() => setShowConfirm(true)} style={{
             background: 'var(--error-bg)', color: 'var(--error-text)', border: 'none',
             borderLeft: '1px solid rgba(255,255,255,.2)',
             padding: '0 14px', fontWeight: 700, fontSize: 13,
@@ -300,7 +301,7 @@ export default function Layout({ children }) {
             display: 'flex', alignItems: 'center', gap: 4
           }}>
             Sair
-          </button>
+          </button>}
         </div>
         <StatusConexao compacto />
       </header>
@@ -355,10 +356,10 @@ export default function Layout({ children }) {
             }}>{user?.username?.[0]?.toUpperCase()}</div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user?.username}</div>
-              <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{user?.role}</div>
+              <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{demoMode ? 'admin · demonstração' : user?.role}</div>
             </div>
           </div>
-          <button onClick={() => setShowConfirm(true)} className="btn-logout">Sair</button>
+          {!demoMode && <button onClick={() => setShowConfirm(true)} className="btn-logout">Sair</button>}
         </div>
       </aside>
 
@@ -405,10 +406,10 @@ export default function Layout({ children }) {
                 }}>{user?.username?.[0]?.toUpperCase()}</div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user?.username}</div>
-                  <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{user?.role}</div>
+                  <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{demoMode ? 'admin · demonstração' : user?.role}</div>
                 </div>
               </div>
-              <button onClick={() => { setShowConfirm(true); toggleMobileMenu(false); }} className="btn-logout">Sair</button>
+              {!demoMode && <button onClick={() => { setShowConfirm(true); toggleMobileMenu(false); }} className="btn-logout">Sair</button>}
             </div>
           </div>
         </div>

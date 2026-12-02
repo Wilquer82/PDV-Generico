@@ -39,12 +39,16 @@ cd front-end && npm install && npm run dev
 
 Crie `back-end/.env` a partir de `.env.example` e informe `MONGO_URI`. Se ainda não existir administrador no banco, configure `ADMIN_PASSWORD` com pelo menos 12 caracteres. Contas existentes são preservadas. `JWT_SECRET` configurado é mantido; quando ausente, uma chave aleatória é persistida no MongoDB. Sessões assinadas com a antiga chave pública precisarão de novo login.
 
+### Modo de demonstração
+
+Para entrar automaticamente como administrador sem preencher login e senha localmente, copie `back-end/.env.example` para `back-end/.env` e `front-end/.env.example` para `front-end/.env.local`, depois configure `PDV_DEMO_MODE=true` e `VITE_DEMO_MODE=true`, respectivamente. O acesso público sem login só está habilitado no Blueprint de teste do Render: a API exige `PDV_DEMO_PUBLIC=true` e que `MONGO_DB_NAME` corresponda exatamente a `PDV_DEMO_DATABASE_NAME`. Use exclusivamente o banco `TesteOffDelivery` vazio e uma credencial MongoDB dedicada, sem importar dados reais. Não habilite esses valores no Blueprint ou banco de produção.
+
 ## Deploy no Render
 
-O repositório inclui `render.yaml` para criar o front-end estático e a API Node.js pelo fluxo **New + Blueprint**. No Render, conecte este repositório e informe a variável secreta `MONGO_URI` da instância MongoDB. Para um banco novo, também configure `ADMIN_PASSWORD` com pelo menos 12 caracteres. As URLs configuradas são:
+O repositório inclui `render.yaml` para criar o front-end estático e a API Node.js pelo fluxo **New + Blueprint**. No Render, conecte este repositório e informe a variável secreta `MONGO_URI` da instância MongoDB. Para um banco novo, também configure `ADMIN_PASSWORD` com pelo menos 12 caracteres. O Blueprint do Render é apenas para teste e ativa o demo público sobre um banco isolado; nunca o sincronize com os serviços ou banco de produção. As URLs configuradas são:
 
-- API: `https://pdv-cafe-api-willplacetech.onrender.com`
-- Front-end: `https://sabordabraco.onrender.com`
+- API e frontend de produção (login normal): `https://pdv-cafe-api-willplacetech.onrender.com` e `https://sabordabraco.onrender.com`
+- Demo de teste no Render: `https://pdv-delivery-9j0a.onrender.com` (API configurada pelo Blueprint)
 
 Após salvar a `MONGO_URI`, o Render executa os dois deploys automaticamente. Não coloque essa URI no GitHub.
 

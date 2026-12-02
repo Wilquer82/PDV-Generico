@@ -30,9 +30,9 @@ O Blueprint configura a API pública como `https://pdv-completo-z6ly.onrender.co
 
 Confira as URLs efetivas nas páginas dos serviços. Se mudar nomes ou domínios, sincronize o Blueprint e refaça o build do frontend, porque a API fica incorporada ao bundle. Para domínio personalizado do frontend, configure a origem e a URL de rastreamento correspondentes no backend.
 
-| Tela no site de teste | Credencial e finalidade |
+| Tela no site de teste | Acesso e finalidade |
 | --- | --- |
-| `/login` | `ADMIN_USERNAME` / `ADMIN_PASSWORD`: perfil `admin` do PDV. Acesso às áreas PDV de administrador, incluindo `/usuarios`, para administrar contas `admin`, `operador`, `cozinha` e `garcom`. |
+| `/` ou `/login` | O PDV entra automaticamente como perfil `admin`, sem solicitar credenciais, com acesso às áreas administrativas incluindo `/usuarios`. O acesso público sem login só é permitido porque a API e o frontend deste Blueprint estão vinculados ao banco isolado `TesteOffDelivery`. |
 | `/plataforma` | `DELIVERY_ADMIN_EMAIL` / `DELIVERY_ADMIN_PASSWORD`: perfil `admin_plataforma`, para cadastrar comércios e administrar DeliveryLink. |
 | `/admin` | Conta `tenant_admin` do comércio, criada ao cadastrar um comércio pela plataforma. |
 
@@ -40,9 +40,9 @@ PDV e DeliveryLink mantêm perfis e sessões próprios. Para testar integração
 
 ## Conferência depois de um deploy autorizado
 
-1. Confira que ambos os serviços usam a branch offline e o backend usa `MONGO_DB_NAME=TesteOffDelivery` e a URI dedicada.
+1. Confira que ambos os serviços usam a branch offline; o backend usa `MONGO_DB_NAME=TesteOffDelivery`, `PDV_DEMO_DATABASE_NAME=TesteOffDelivery`, `PDV_DEMO_MODE=true`, `PDV_DEMO_PUBLIC=true` e uma URI/credencial Mongo exclusiva de teste; o frontend usa `VITE_DEMO_MODE=true`.
 2. Confirme a resposta da API pública em `/api`. Falha no provisionamento inicial impede o servidor de escutar; consulte mensagens sem credenciais.
-3. Entre no PDV e em `/plataforma` com as respectivas contas. Recarregue `/usuarios` diretamente para conferir o rewrite SPA.
+3. Abra o PDV e confirme que a identidade exibida indica `DEMO` e `admin`; recarregue `/usuarios` diretamente para conferir o rewrite SPA. `/plataforma` ainda exige a conta separada de DeliveryLink.
 4. No navegador, confira chamadas à API de teste com prefixo `/api`, sem chamadas à produção. Teste instalação PWA, operações suportadas offline e sincronização após reconectar com dados fictícios.
 5. Após confirmar a criação das contas, remova as variáveis das senhas iniciais do serviço. Alterar essas variáveis não redefine senhas persistidas; use o fluxo autenticado correspondente.
 
