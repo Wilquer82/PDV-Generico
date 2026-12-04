@@ -1,4 +1,4 @@
-﻿import FieldLabel from '../components/FieldLabel.jsx';
+import FieldLabel from '../components/FieldLabel.jsx';
 import SearchableSelect from '../components/SearchableSelect.jsx';
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -12,7 +12,6 @@ import Paginacao from '../components/Paginacao.jsx';
 import { paginarItens } from '../hooks/usePagination.js';
 import useUrlPagination from '../hooks/useUrlPagination.js';
 import EstadoLista from '../components/EstadoLista.jsx';
-import { createInventoryPrintHtml } from '../utils/inventoryPrint.js';
 
 const categoriasVenda = ['Bebidas Quentes', 'Bebidas geladas', 'Salgados', 'Doces', 'Congelados', 'Sorvetes', 'Pratos na Hora', 'Outros'];
 const filtrosTipo = ['Todos', 'Estoque de Venda', 'Estoque de Insumos'];
@@ -76,7 +75,6 @@ export default function Products() {
   const [fichas, setFichas] = useState([]);
   const [carregandoLista, setCarregandoLista] = useState(true);
   const [erroLista, setErroLista] = useState('');
-  const [imprimindoInventario, setImprimindoInventario] = useState(false);
   const [form, setForm] = useState(() => searchParams.get('tipo') === 'insumo' ? { ...vazio, tipo: 'insumo', categoria: 'Insumos' } : vazio);
   const [editing, setEditing] = useState(null);
   const [filtroTexto, setFiltroTexto] = useState(() => searchParams.get('busca') || '');
@@ -86,7 +84,10 @@ export default function Products() {
   const paginacao = useUrlPagination();
   const { paginaAtual, limiteAtual } = paginacao;
   const { showToast } = useToast();
-  const fichaProduto = fichas.find((ficha) => String(ficha.produtoId?._id || ficha.produtoId) === String(editing?._id));
+  const fichaProduto = fichas.find((ficha) => {
+    const outputs = Array.isArray(ficha.produtosSaida) && ficha.produtosSaida.length ? ficha.produtosSaida : [{ produtoId: ficha.produtoId }];
+    return outputs.some((output) => String(output.produtoId?._id || output.produtoId) === String(editing?._id));
+  });
   const calculoDireto = form.tipo === 'insumo' || (form.tipo === 'venda' && form.tipoProduto === 'revenda');
   const precoCompraAtual = Number(form.precoCompra);
   const conteudoAtual = Number(form.conteudoPorEmbalagem);
@@ -198,21 +199,21 @@ export default function Products() {
     event.preventDefault();
     const tipo = form.tipo;
     if (!form.nome || form.nome.trim() === '') {
-      showToast('Atenção: O nome do produto é obrigatório.', 'warning');
+      showToast('⚠️ O nome do produto é obrigatório.', 'warning');
       return;
     }
     if (editing) {
       const precoEdicao = form.preco === '' ? Number.NaN : Number(form.preco);
       if (!Number.isFinite(precoEdicao) || precoEdicao < 0) {
-        showToast('Atenção: O preço do produto deve ser um número maior ou igual a zero.', 'warning');
+        showToast('⚠️ O preço do produto deve ser um número maior ou igual a zero.', 'warning');
         return;
       }
     } else if (tipo === 'venda' && (!form.preco || Number(form.preco) <= 0)) {
-      showToast('Atenção: O preço de venda é obrigatório para produtos à venda.', 'warning');
+      showToast('⚠️ O preço de venda é obrigatório para produtos à venda.', 'warning');
       return;
     }
     if (codigoJaExiste(form.codigo, editing?._id)) {
-      showToast('Atenção: Código já cadastrado. Escolha outro.', 'warning');
+      showToast('⚠️ Código já cadastrado. Escolha outro.', 'warning');
       return;
     }
 
@@ -221,11 +222,11 @@ export default function Products() {
       for (let indice = 0; indice < descontos.length; indice += 1) {
         const anterior = descontos[indice - 1];
         if (!Number.isInteger(descontos[indice].quantidadeMinima) || descontos[indice].quantidadeMinima < 1 || descontos[indice].precoUnitario < 0 || (anterior && (descontos[indice].quantidadeMinima <= anterior.quantidadeMinima || descontos[indice].precoUnitario >= anterior.precoUnitario))) {
-          showToast('Atenção: As faixas devem ter quantidade crescente e preço decrescente.', 'warning');
+          showToast('⚠️ As faixas devem ter quantidade crescente e preço decrescente.', 'warning');
           return;
         }
         if (descontos[indice].precoUnitario >= Number(form.preco || 0)) {
-          showToast('Atenção: O preço promocional deve ser menor que o preço normal.', 'warning');
+          showToast('⚠️ O preço promocional deve ser menor que o preço normal.', 'warning');
           return;
         }
       }
@@ -234,20 +235,20 @@ export default function Products() {
       const gd = form.grupoDesconto;
       if (gd && gd.nome && gd.ativo !== false) {
         if (!Number.isInteger(Number(gd.quantidadeMinima)) || Number(gd.quantidadeMinima) < 1) {
-          showToast('Atenção: Quantidade mínima do grupo deve ser um inteiro positivo.', 'warning');
+          showToast('⚠️ Quantidade mínima do grupo deve ser um inteiro positivo.', 'warning');
           return;
         }
         const percentual = Number(gd.percentualDesconto);
         if (gd.percentualDesconto === '' || !Number.isFinite(percentual) || percentual < 0 || percentual > 100) {
-          showToast('Atenção: Percentual do grupo deve estar entre 0% e 100%.', 'warning');
+          showToast('⚠️ Percentual do grupo deve estar entre 0% e 100%.', 'warning');
           return;
         }
       }
     }
     if (tipo === 'insumo' || form.usavelEmReceita) {
-      if (Number(form.conteudoPorEmbalagem || 0) <= 0) { showToast('Atenção: Contendo da embalagem deve ser maior que zero.', 'warning'); return; }
-      if (tipo === 'insumo' && Number(form.estoqueEmbalagens || 0) < 0) { showToast('Atenção: Quantidade de embalagens não pode ser negativa.', 'warning'); return; }
-      if (!editing && (tipo === 'insumo' || form.usavelEmReceita) && (!form.precoCompra || Number(form.precoCompra) <= 0)) { showToast('Atenção: Preço de compra é obrigatório para produtos usados em receitas.', 'warning'); return; }
+      if (Number(form.conteudoPorEmbalagem || 0) <= 0) { showToast('⚠️ Conteúdo da embalagem deve ser maior que zero.', 'warning'); return; }
+      if (tipo === 'insumo' && Number(form.estoqueEmbalagens || 0) < 0) { showToast('⚠️ Quantidade de embalagens não pode ser negativa.', 'warning'); return; }
+      if (!editing && (tipo === 'insumo' || form.usavelEmReceita) && (!form.precoCompra || Number(form.precoCompra) <= 0)) { showToast('⚠️ Preço de compra é obrigatório para produtos usados em receitas.', 'warning'); return; }
     }
     const unidadeFormulario = form.unidade === 'l' ? 'L' : (units.includes(form.unidade) ? form.unidade : 'un');
     const unidadeCompraFormulario = form.unidadeCompra === 'l' ? 'L' : (units.includes(form.unidadeCompra) ? form.unidadeCompra : unidadeFormulario);
@@ -289,7 +290,7 @@ export default function Products() {
       rendimentoPorUnidadeCompra: Number(form.rendimentoPorUnidadeCompra || 0),
       ativo: Boolean(form.ativo),
       permitirVendaSemInsumo: Boolean(form.permitirVendaSemInsumo),
-      fichaTecnica: tipo === 'venda' && form.aFazer ? form.fichaTecnica.map((item) => ({ produtoId: item.produtoId?._id || item.produtoId, quantidade: Number(item.quantidade), unidade: item.unidade })) : [],
+      fichaTecnica: tipo === 'venda' && ['coz', 'producao'].includes(form.tipoProduto) ? form.fichaTecnica.map((item) => ({ produtoId: item.produtoId?._id || item.produtoId, quantidade: Number(item.quantidade), unidade: item.unidade })) : [],
     };
     try {
       const salvar = (dados) => editing ? api.put(`/products/${editing._id}`, dados) : api.post('/products', dados);
@@ -300,13 +301,13 @@ export default function Products() {
         if (!editing || !error.response?.data?.requireConfirmation || !divergencia || !window.confirm(`${error.response.data.msg}\n\n${divergencia.mensagem}\n\nDeseja salvar mesmo assim?`)) throw error;
         await salvar({ ...payload, confirmarDivergenciaCusto: true });
       }
-      showToast(editing ? '✓ Produto atualizado!' : '✓ Produto cadastrado!', 'success');
+      showToast(editing ? '✅ Produto atualizado!' : '✅ Produto cadastrado!', 'success');
       setForm(vazio);
       setEditing(null);
       carregar();
     } catch (error) {
       const validationMessage = error.response?.data?.errors?.map((item) => `${item.path || 'campo'}: ${item.msg}`).join('; ');
-      showToast(error.response?.data?.error || error.response?.data?.msg || validationMessage || 'Não foi possível salvar o produto', 'error');
+      showToast(error.response?.data?.error || error.response?.data?.msg || validationMessage || '❌ Não foi possível salvar o produto', 'error');
     }
   };
 
@@ -395,7 +396,10 @@ export default function Products() {
   const filtrados = produtos.filter((produto) => {
     const tipoOk = filtroTipo === 'Todos' || (filtroTipo === 'Estoque de Venda' ? produto.tipo === 'venda' : produto.tipo === 'insumo');
     const categoriaOk = filtroCategoria === 'Todos' || (produto.categoria === filtroCategoria);
-    const possuiFicha = fichas.some((ficha) => String(ficha.produtoId?._id || ficha.produtoId) === String(produto._id));
+    const possuiFicha = fichas.some((ficha) => {
+      const outputs = Array.isArray(ficha.produtosSaida) && ficha.produtosSaida.length ? ficha.produtosSaida : [{ produtoId: ficha.produtoId }];
+      return outputs.some((output) => String(output.produtoId?._id || output.produtoId) === String(produto._id));
+    });
     const fichaSelecionada = fichas.find((ficha) => String(ficha._id) === String(filtroFicha));
     const ingredientesDaFicha = new Set((fichaSelecionada?.ingredientes || []).map((item) => String(item.produtoId?._id || item.produtoId)));
     const fichaOk = filtroFicha === 'Todos'
@@ -431,59 +435,20 @@ export default function Products() {
     }, { replace: true });
   };
   const retryLista = () => { void carregar(); };
-  const imprimirInventario = async () => {
-    const janela = window.open('', '_blank');
-    if (!janela) {
-      showToast('Permita a abertura de pop-ups para imprimir o inventário.', 'warning');
-      return;
-    }
-
-    setImprimindoInventario(true);
-    try {
-      const { data } = await api.get('/products/inventory-list');
-      if (!Array.isArray(data)) throw new Error('A lista de inventário retornou um formato inválido.');
-      if (data.length === 0) {
-        showToast('Não há produtos ou insumos ativos com estoque para inventariar.', 'warning');
-        janela.close();
-        return;
-      }
-
-      janela.document.open();
-      janela.document.write(createInventoryPrintHtml(data));
-      janela.document.close();
-      janela.focus();
-      janela.print();
-    } catch (error) {
-      const mensagem = error.response?.data?.msg || error.message || 'Não foi possível carregar o inventário.';
-      showToast(mensagem, 'error');
-      try {
-        if (!janela.closed) janela.close();
-      } catch (erroFechamento) {
-        console.warn('[Inventário] Não foi possível fechar a janela de impressão.', erroFechamento);
-      }
-    } finally {
-      setImprimindoInventario(false);
-    }
-  };
 
   return (
     <div className="products-page">
       {renderizarAutorizacaoExcluir()}
       <div className="page-heading">
         <div>
-          <h1>Cadastro de Produtos</h1>
+          <h1>📦 Cadastro de Produtos</h1>
           <p>Produtos à venda e insumos ficam em grupos diferentes.</p>
         </div>
-        <div className="product-heading-actions">
-          <button type="button" onClick={() => exportarCSV(filtrados, colunasCSV.estoque, `estoque_${dataArquivoCSV()}.csv`)}>Exportar CSV</button>
-          <button type="button" onClick={() => void imprimirInventario()} disabled={imprimindoInventario}>
-            {imprimindoInventario ? 'Carregando inventário...' : 'Imprimir inventário'}
-          </button>
-        </div>
+        <button type="button" onClick={() => exportarCSV(filtrados, colunasCSV.estoque, `estoque_${dataArquivoCSV()}.csv`)}>Exportar CSV</button>
       </div>
 
       <section className="product-form-card" id="product-form">
-        <h2 className="product-form-heading">{editing ? 'Editar Produto' : 'Novo Produto'}</h2>
+        <h2 className="product-form-heading">{editing ? '✏️ Editar Produto' : '➕ Novo Produto'}</h2>
         <form onSubmit={submit}>
             <div className="product-form-grid product-essential-grid">
               <fieldset className="product-type-field product-field-full">
@@ -494,19 +459,24 @@ export default function Products() {
                       Revenda
                   </label>
                   <label className="product-radio-option">
-                    <input className="product-radio" type="radio" name="tipoProduto" value="coz" checked={form.tipo === 'venda' && form.tipoProduto === 'coz'} onChange={() => setForm({ ...form, tipo: 'venda', tipoProduto: 'coz', categoria: 'Pratos na Hora', estoque: 0, aFazer: true, producaoPropria: false })} />
-                      Coz é na hora
-                    </label>
-                    <label className="product-radio-option">
-                      <input className="product-radio" type="radio" name="tipoProduto" value="producao" checked={form.tipo === 'venda' && form.tipoProduto === 'producao'} onChange={() => setForm({ ...form, tipo: 'venda', tipoProduto: 'producao', categoria: 'Outros', aFazer: false, producaoPropria: true })} />
-                      Produção própria é lote
-                    </label>
+                    <input className="product-radio" type="radio" name="tipoProduto" value="preparacao" checked={form.tipo === 'venda' && ['coz', 'producao'].includes(form.tipoProduto)} onChange={() => setForm({ ...form, tipo: 'venda', tipoProduto: 'coz', categoria: 'Pratos na Hora', estoque: 0, aFazer: true, producaoPropria: false })} />
+                      Preparação
+                  </label>
                     <label className="product-radio-option">
                       <input className="product-radio" type="radio" name="tipoProduto" value="insumo" checked={form.tipo === 'insumo'} onChange={() => setForm({ ...form, tipo: 'insumo', tipoProduto: 'revenda', categoria: 'Insumos', aFazer: false, producaoPropria: false })} />
                       Insumo / Matéria-prima
                   </label>
                 </div>
               </fieldset>
+              {form.tipo === 'venda' && ['coz', 'producao'].includes(form.tipoProduto) && <label className="product-field-full">Modo de preparo
+                <SearchableSelect value={form.tipoProduto} onChange={(event) => {
+                  const tipoProduto = event.target.value;
+                  setForm({ ...form, tipo: 'venda', tipoProduto, categoria: tipoProduto === 'coz' ? 'Pratos na Hora' : 'Outros', estoque: tipoProduto === 'coz' ? 0 : form.estoque, aFazer: tipoProduto === 'coz', producaoPropria: tipoProduto === 'producao' });
+                }}>
+                  <option value="coz">Sob demanda — prepara ao vender</option>
+                  <option value="producao">Por lote — produz e abastece estoque</option>
+                </SearchableSelect>
+              </label>}
               <label><FieldLabel hint={<> {editing && <>(bloqueado)</>} </>}> Código </FieldLabel><input value={form.codigo} readOnly={Boolean(editing)} onChange={(event) => { if (!editing) setForm({ ...form, codigo: event.target.value }); }} style={{ background: editing ? 'var(--bg-tertiary)' : 'var(--input-bg)', cursor: editing ? 'not-allowed' : 'text' }} />
               </label>
               <label>Nome *
@@ -521,7 +491,7 @@ export default function Products() {
               </label>
               {form.tipo === 'venda' && <>
                 <label>Preço de venda (R$) * <input type="number" step="0.01" min={0} value={form.preco} required onChange={(event) => setForm({ ...form, preco: event.target.value })} /></label>
-                {form.tipoProduto !== 'coz' ? <><label>Estoque atual <input type="number" step="0.001" min={0} value={form.estoque} onChange={(event) => setForm({ ...form, estoque: event.target.value })} /></label><label><FieldLabel hint={<> Alerta quando chegar neste nível </>}> Estoque mínimo </FieldLabel><input type="number" step="0.001" min={0} value={form.estoqueMinimo} onChange={(event) => setForm({ ...form, estoqueMinimo: event.target.value })} /></label></> : <div className="coz-stock-notice product-field-full"><strong>Atenção: Coz não possui estoque próprio</strong><span>Disponibilidade calculada pela ficha técnica e pelos insumos disponíveis.</span></div>}
+                {form.tipoProduto !== 'coz' ? <><label>Estoque atual <input type="number" step="0.001" min={0} value={form.estoque} onChange={(event) => setForm({ ...form, estoque: event.target.value })} /></label><label><FieldLabel hint={<> Alerta quando chegar neste nível </>}> Estoque mínimo </FieldLabel><input type="number" step="0.001" min={0} value={form.estoqueMinimo} onChange={(event) => setForm({ ...form, estoqueMinimo: event.target.value })} /></label></> : <div className="coz-stock-notice product-field-full"><strong>Preparação sob demanda não mantém estoque próprio</strong><span>Disponibilidade calculada pela ficha técnica e pelos insumos disponíveis.</span></div>}
                 <label>Unidade de compra
                   <SearchableSelect value={form.unidadeCompra} onChange={(event) => setForm({ ...form, unidade: event.target.value, unidadeCompra: event.target.value, unidadeConteudo: event.target.value })}>
                     {units.map((unidade) => <option key={unidade} value={unidade}>{unidade}</option>)}
@@ -532,9 +502,7 @@ export default function Products() {
                     {units.map((unidade) => <option key={unidade} value={unidade}>{unidade}</option>)}
                   </SearchableSelect>
                 </label>
-                {form.tipoProduto === 'producao' && <label><FieldLabel hint={<> Quantas unidades saem de uma fornada. </>}> Rendimento por ficha técnica * </FieldLabel><input required type="number" min="0.001" step="0.001" value={form.rendimentoPorReceita || 1} onChange={(event) => setForm({ ...form, rendimentoPorReceita: event.target.value })} />
-
-                </label>}
+                {form.tipoProduto === 'producao' && <p className="product-field-full">O rendimento de cada produto é configurado junto aos produtos finais na ficha técnica.</p>}
               </>}
             </div>
           {form.tipo === 'venda' && <div className="product-cost-summary">
@@ -546,20 +514,20 @@ export default function Products() {
             </div>
             {!custoDisponivel && <small>{calculoDireto && conteudoAtual <= 0 ? 'Quantidade por embalagem deve ser maior que zero.' : calculoDireto ? 'Sem preço de compra.' : 'Sem ficha técnica ou custo calculado.'}</small>}
             {custoAtualizadoEm && <small>Custo atualizado em {custoAtualizadoEm}</small>}
-            {lucroDisponivel && lucro < 0 && <strong className="product-loss">Atenção: Lucro negativo! Revise o preço ou o custo.</strong>}
+            {lucroDisponivel && lucro < 0 && <strong className="product-loss">⚠️ Lucro negativo! Revise o preço ou o custo.</strong>}
           </div>}
 
           {form.tipo === 'venda' ? (
             <>
             <details className="product-form-section product-form-collapsible">
-              <summary className="product-section-title"><span>⚠</span><div><strong>COMPRA E FICHA TÉCNICA</strong><small>Custos de aquisição e informações de produção</small></div></summary>
+              <summary className="product-section-title"><span>💰</span><div><strong>COMPRA E FICHA TÉCNICA</strong><small>Custos de aquisição e informações de produção</small></div></summary>
               <div className="product-form-grid">
                 {fichaProduto?.ingredientes?.length > 0 && (
                   <div style={{ gridColumn: '1 / -1', borderTop: '1px solid var(--border-light)', paddingTop: 10 }}>
                     <strong>Ficha técnica e custos</strong>
                     {fichaProduto.ingredientes.map((item, indice) => (
                       <div key={`${item.produtoId?._id || item.produtoId}-${indice}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginTop: 7, color: item.custoDisponivel ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
-                        <span>{item.custoDisponivel ? '✓' : 'Atenção:'} {item.produtoId?.nome || 'Insumo'} {item.quantidade} {item.unidade}</span>
+                        <span>{item.custoDisponivel ? '✅' : '⚠️'} {item.produtoId?.nome || 'Insumo'} {item.quantidade} {item.unidade}</span>
                         <strong>{item.custoDisponivel ? dinheiro(item.custoItem) : 'Indisponível'}</strong>
                       </div>
                     ))}
@@ -585,11 +553,11 @@ export default function Products() {
               </div>
             </details>
             <section className="product-form-section">
-              <div className="product-section-title"><span>⚙</span><div><strong>DESCONTOS E PROMOÇÕES</strong><small>Configure preços promocionais por quantidade ou grupo</small></div></div>
+              <div className="product-section-title"><span>🏷️</span><div><strong>DESCONTOS E PROMOÇÕES</strong><small>Configure preços promocionais por quantidade ou grupo</small></div></div>
               <div className="product-form-grid">
                 <details className="product-discount-panel">
                   <summary className="product-discount-heading">
-                    <span><strong>⚙ Desconto por Quantidade</strong><small>Opcional · {form.descontosPorQuantidade?.length || 0} faixas cadastradas</small></span>
+                    <span><strong>🏷️ Desconto por Quantidade</strong><small>Opcional · {form.descontosPorQuantidade?.length || 0} faixas cadastradas</small></span>
                     <span className="product-discount-toggle" />
                   </summary>
                   <div className="product-discount-content">
@@ -609,7 +577,7 @@ export default function Products() {
                 </details>
                 <details className="product-discount-panel">
                   <summary className="product-discount-heading">
-                    <span><strong>✓ Desconto por Grupo (Categoria)</strong><small>Opcional. Agrupa produtos da mesma categoria.</small></span>
+                    <span><strong>🎯 Desconto por Grupo (Categoria)</strong><small>Opcional · agrupa produtos da mesma categoria</small></span>
                     <span className="product-discount-toggle" />
                   </summary>
                   <div className="product-discount-content">
@@ -631,7 +599,7 @@ export default function Products() {
               </div>
             </section>
             <details className="product-form-section product-form-collapsible">
-              <summary className="product-section-title"><span>⚙</span><div><strong>CONFIGURAÇÕES AVANÇADAS</strong><small>Estoque de insumos e opções de venda</small></div></summary>
+              <summary className="product-section-title"><span>⚙️</span><div><strong>CONFIGURAÇÕES AVANÇADAS</strong><small>Estoque de insumos e opções de venda</small></div></summary>
               <div className="product-form-grid">
                 {form.usavelEmReceita && <label><FieldLabel hint={<> Para uso em receitas </>}> Estoque de insumos </FieldLabel><input type="number" step="0.001" min={0} value={form.estoqueInsumos} onChange={(event) => setForm({ ...form, estoqueInsumos: event.target.value })} /></label>}
                 <label className="product-checkbox-label">
@@ -642,15 +610,14 @@ export default function Products() {
                   <input className="product-checkbox" type="checkbox" checked={form.ativo} onChange={(event) => setForm({ ...form, ativo: event.target.checked })} />
                   Produto ativo
                 </label>
-                {form.tipoProduto === 'coz' && <div className="coz-recipe-panel"><strong>📦 Ficha técnica vinculada</strong>{fichaProduto ? <><span>Custo/unidade: <b>{`R$ ${Number(fichaProduto.custoPorUnidade || 0).toFixed(2).replace('.', ',')}`}</b></span><span>Disponível: <b>{Number(fichaProduto.disponibilidade?.quantidade || 0)} {fichaProduto.unidadeRendimento}</b></span><small>Ingrediente limitante: {fichaProduto.disponibilidade?.limitante || 'nenhum'}</small></> : <span>Este produto ainda não tem ficha técnica. Crie-a em Produção para liberar a disponibilidade.</span>}<Link className="coz-recipe-link" to={`/producao/fichas?produto=${editing?._id || ''}`}>{fichaProduto ? 'Editar ficha técnica →' : 'Criar ficha técnica →'}</Link></div>}
-                {form.tipoProduto === 'producao' && <div className="coz-recipe-panel"><strong>📦 Ficha técnica vinculada</strong><span>Este produto é produzido internamente e usa uma ficha técnica para controlar o custo e o rendimento.</span><Link className="coz-recipe-link" to={`/producao/fichas?produto=${editing?._id || ''}`}>Gerenciar ficha técnica →</Link></div>}
+                {['coz', 'producao'].includes(form.tipoProduto) && <div className="coz-recipe-panel"><strong>📋 Ficha técnica da preparação</strong>{fichaProduto ? <><span>Modo: <b>{form.tipoProduto === 'coz' ? 'sob demanda' : 'por lote'}</b> · Custo por unidade final: <b>{`R$ ${Number(fichaProduto.custoPorUnidade || 0).toFixed(2).replace('.', ',')}`}</b></span><span>Disponível: <b>{Number(fichaProduto.disponibilidade?.quantidade || 0)} {fichaProduto.unidadeRendimento}</b></span><small>Produtos finais: {(fichaProduto.produtosSaida || []).map((saida) => saida.produtoId?.nome).filter(Boolean).join(', ') || editing?.nome}</small><small>Ingrediente limitante: {fichaProduto.disponibilidade?.limitante || 'nenhum'}</small></> : <span>Este produto ainda não está em uma ficha técnica. Crie ou vincule a ficha em Produção.</span>}<Link className="coz-recipe-link" to={`/producao/fichas?produto=${editing?._id || ''}`}>{fichaProduto ? 'Gerenciar ficha técnica →' : 'Criar ficha técnica →'}</Link></div>}
               </div>
             </details>
             </>
           ) : (
             <>
             <section className="product-form-section">
-              <div className="product-section-title"><span>⚠</span><div><strong>COMPRA</strong><small>Preço, conteúdo e quantidade de embalagens</small></div></div>
+              <div className="product-section-title"><span>💰</span><div><strong>COMPRA</strong><small>Preço, conteúdo e quantidade de embalagens</small></div></div>
               <div className="product-form-grid">
                 <label>Preço de compra POR EMBALAGEM (R$) * <input type="number" step="0.01" min={0} value={form.precoCompra} required onChange={(event) => setForm({ ...form, precoCompra: event.target.value })} /></label>
                 <label><FieldLabel hint={<> Unidade em que você compra </>}> Tipo de embalagem * </FieldLabel><SearchableSelect value={form.unidadeCompra} onChange={(event) => {
@@ -666,15 +633,15 @@ export default function Products() {
               </div>
             </section>
             <section className="product-form-section product-summary-section">
-              <div className="product-section-title"><span>📄</span><div><strong>RESUMO AUTOMÁTICO</strong><small>Calculado automaticamente, sem contas manuais.</small></div></div>
+              <div className="product-section-title"><span>📊</span><div><strong>RESUMO AUTOMÁTICO</strong><small>Calculado — nenhuma conta manual</small></div></div>
               <div className="product-summary-grid">
                 <div><span>Estoque total</span><strong>{(resumoInsumo?.total || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} {resumoInsumo?.unidadeConteudo || form.unidadeCompra}</strong></div>
                 <div><span>Custo por kg</span><strong>R$ {(resumoInsumo?.custoPorKg || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></div>
                 <div><span>Custo por 100g</span><strong>R$ {(resumoInsumo?.custoPor100g || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></div>
                 <div><span>Custo por grama</span><strong>R$ {(resumoInsumo?.custoPorGrama || 0).toLocaleString('pt-BR', { minimumFractionDigits: 6, maximumFractionDigits: 6 })}</strong></div>
                 <div><span>Custo por unidade base</span><strong>R$ {(resumoInsumo?.custoUnitarioBase || 0).toLocaleString('pt-BR', { minimumFractionDigits: 6, maximumFractionDigits: 6 })} / {resumoInsumo?.unidadeConteudo || form.unidadeCompra}</strong></div>
-                {resumoInsumo?.esgotado && <div><span style={{ color: 'var(--error-bg)' }}>Atenção: Estoque esgotado!</span></div>}
-                {resumoInsumo?.abaixoMinimo && <div><span style={{ color: 'var(--warning-bg)' }}>Atenção: Abaixo do mínimo!</span></div>}
+                {resumoInsumo?.esgotado && <div><span style={{ color: 'var(--error-bg)' }}>⚠️ Estoque esgotado!</span></div>}
+                {resumoInsumo?.abaixoMinimo && <div><span style={{ color: 'var(--warning-bg)' }}>⚠️ Abaixo do mínimo!</span></div>}
               </div>
             </section>
             </>
@@ -682,7 +649,7 @@ export default function Products() {
 
           <div className="product-form-actions">
             <button type="submit" className="product-submit-button">
-              {editing ? '✓ Atualizar' : 'Cadastrar'}
+              {editing ? '🔒 Atualizar' : 'Cadastrar'}
             </button>
             {editing && (
               <button type="button" className="product-cancel-button" onClick={cancelar}>
@@ -754,7 +721,7 @@ export default function Products() {
                       return (
                         <>
                           <strong>R$ {precoCompra.toFixed(2).replace('.', ',')}</strong>
-                          <small>COMPRA à {unidadeCompra}</small>
+                          <small>COMPRA · {unidadeCompra}</small>
                           <small className={produto.resumoInsumo?.abaixoMinimo || produto.resumoInsumo?.esgotado ? 'low-stock' : ''}>
                             {quantidadeDisponivel.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} {unidadeConteudo} disponíveis
                           </small>
@@ -788,7 +755,7 @@ export default function Products() {
                   <div className="product-card-actions">
                     <button type="button" className="product-card-edit" onClick={() => editarProduto(produto)}>Editar</button>
                     <ConfirmarAcao titulo="Excluir produto" mensagem="Excluir este produto?" acaoTexto="Excluir" onConfirmar={() => remover(produto._id)}>
-                      {({ onClick }) => <button type="button" className="product-card-delete" onClick={onClick}>✓ Excluir</button>}
+                      {({ onClick }) => <button type="button" className="product-card-delete" onClick={onClick}>🔒 Excluir</button>}
                     </ConfirmarAcao>
                   </div>
                 </div>
@@ -801,7 +768,6 @@ export default function Products() {
 
       <style>{`
         .products-page { min-width: 0; }
-        .product-heading-actions { display: flex; flex-wrap: wrap; gap: 8px; }
         .product-form-card { margin-bottom: 16px; padding: 18px; border: 1px solid var(--border-color); border-radius: 16px; background: var(--bg-secondary); box-shadow: var(--shadow-sm); }
         .product-form-heading { margin: 0 0 16px; color: var(--text-primary); font-size: 16px; font-weight: 800; }
         .product-essential-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
@@ -838,8 +804,8 @@ export default function Products() {
         .product-form-collapsible { display: block; }
         .product-form-collapsible > summary { list-style: none; cursor: pointer; }
         .product-form-collapsible > summary::-webkit-details-marker, .product-discount-panel > summary::-webkit-details-marker { display: none; }
-        .product-form-collapsible > summary::after, .product-discount-toggle::after { content: '▾'; margin-left: auto; color: var(--accent-primary); font-size: 18px; font-weight: 700; }
-        .product-form-collapsible[open] > summary::after, .product-discount-panel[open] .product-discount-toggle::after { content: '▴'; }
+        .product-form-collapsible > summary::after, .product-discount-toggle::after { content: '＋'; margin-left: auto; color: var(--accent-primary); font-size: 18px; font-weight: 700; }
+        .product-form-collapsible[open] > summary::after, .product-discount-panel[open] .product-discount-toggle::after { content: '−'; }
         .product-form-collapsible > .product-form-grid { margin-top: 14px; }
         .product-filter-select { color-scheme: normal; min-height: 40px; padding: 8px 10px; border-radius: 8px; }
         .product-filter-select option { background: var(--bg-secondary); color: var(--text-primary); }

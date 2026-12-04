@@ -1,11 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
+
+process.env.FRONTEND_URL = 'https://sabordabraco.onrender.com,https://sabordabraco-95pc.onrender.com';
 const app = require('../server');
 
 test('configuração de mesas exige autenticação', async () => {
   const res = await request(app).get('/api/mesas');
-  assert.equal(res.status, 401);
+  assert.equal(res.status, 403);
 });
 
 test('origens Render de terceiros são recusadas', async () => {

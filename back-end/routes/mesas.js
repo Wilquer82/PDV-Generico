@@ -1,6 +1,7 @@
 const express = require('express');
 const auth = require('../middleware/auth');
 const MesasSettings = require('../models/MesasSettings');
+const { garantirTokensMesas } = require('../utils/mesaTokens');
 const { cached, invalidate } = require('../utils/queryCache');
 
 const router = express.Router();
@@ -15,7 +16,13 @@ router.get('/', auth.allowRoles('admin', 'operador', 'garcom', 'cozinha'), async
     const settings = await cached('mesas:principal', 60000, () => MesasSettings.findById('principal')
       .select('mesas oferecerBalcao')
       .lean());
-    return res.json(settings ? { mesas: settings.mesas, oferecerBalcao: settings.oferecerBalcao } : mesasPadrao());
+    if (settings) {
+      await garantirTokensMesas({ ...settings._doc });
+      return res.json({ mesas: settings.mesas, oferecerBalcao: settings.oferecerBalcao });
+    }
+    const defaultSettings = new MesasSettings({ _id: 'principal', ...mesasPadrao() });
+    await garantirTokensMesas(defaultSettings);
+    return res.json({ mesas: defaultSettings.mesas, oferecerBalcao: defaultSettings.oferecerBalcao });
   } catch (error) { return next(error); }
 });
 
@@ -36,9 +43,14 @@ router.put('/', auth.allowRoles('admin'), async (req, res, next) => {
   });
   if (!validas) return res.status(400).json({ msg: 'Cada mesa precisa de número único, nome e capacidade válidos' });
   try {
-    const settings = await MesasSettings.findByIdAndUpdate('principal', {
-      $set: { mesas: mesas.map(({ id, numero, nome, lugares, ativa }) => ({ id, numero, nome: nome.trim(), lugares, ativa })), oferecerBalcao },
-    }, { upsert: true, new: true, runValidators: true });
+    const settings = await MesasSettings.findById('principal') || new MesasSettings({ _id: 'principal' });
+    const tokensExistentes = new Map((settings.mesas || []).map((mesa) => [mesa.id, mesa.token]));
+    settings.mesas = mesas.map(({ id, numero, nome, lugares, ativa }) => ({
+      id, numero, nome: nome.trim(), lugares, ativa, token: tokensExistentes.get(id),
+    }));
+    settings.oferecerBalcao = oferecerBalcao;
+    await garantirTokensMesas(settings);
+    await settings.save();
     invalidate('cardapio:');
     invalidate('mesas:');
     return res.json({ mesas: settings.mesas, oferecerBalcao: settings.oferecerBalcao });

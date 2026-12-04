@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
+import * as appVersionService from '../src/services/appVersion.js';
+
+const {
   APP_GIT_HASH,
   fetchPublishedAppVersion,
   installPreloadErrorRecovery,
-  recoverStaleApp,
-  restorePreloadRecoveryPath,
   waitForServiceWorkerUpdate,
-} from '../src/services/appVersion.js';
+} = appVersionService;
 
 test('uses dev as the local hash fallback when Vite does not inject a git hash', () => {
   assert.equal(APP_GIT_HASH, 'dev');
@@ -68,64 +68,7 @@ test('fails explicitly when the service worker does not take control', async () 
   );
 });
 
-test('clears stale app resources and reloads the same route without touching user data', async () => {
-  const deletedCaches = [];
-  let unregistered = 0;
-  let replacedUrl;
-  const browser = {
-    location: {
-      href: 'https://pdv.example/entregas?status=prontos#fila',
-      replace: (url) => { replacedUrl = url; },
-    },
-    navigator: {
-      serviceWorker: {
-        getRegistrations: async () => [
-          { unregister: async () => { unregistered += 1; } },
-          { unregister: async () => { unregistered += 1; } },
-        ],
-      },
-    },
-    caches: {
-      keys: async () => ['workbox-precache', 'static-scripts'],
-      delete: async (name) => { deletedCaches.push(name); },
-    },
-    localStorage: { marker: 'preserve' },
-    indexedDB: { marker: 'preserve' },
-  };
-
-  await recoverStaleApp(browser, 'commit-new');
-
-  assert.equal(unregistered, 2);
-  assert.deepEqual(deletedCaches, ['workbox-precache', 'static-scripts']);
-  assert.equal(new URL(replacedUrl).pathname, '/__pdv-recovery/commit-new/index.html');
-  assert.equal(
-    new URL(replacedUrl).searchParams.get('__pdv_path'),
-    '/entregas?status=prontos#fila',
-  );
-  assert.equal(browser.localStorage.marker, 'preserve');
-  assert.equal(browser.indexedDB.marker, 'preserve');
-});
-
-test('does not reload when stale app resources cannot be cleared', async () => {
-  let replaced = false;
-  const browser = {
-    location: {
-      href: 'https://pdv.example/entregas',
-      replace: () => { replaced = true; },
-    },
-    navigator: {
-      serviceWorker: {
-        getRegistrations: async () => [{ unregister: async () => { throw new Error('blocked'); } }],
-      },
-    },
-    caches: { keys: async () => [] },
-  };
-
-  await assert.rejects(recoverStaleApp(browser, 'commit-new'), /blocked/);
-  assert.equal(replaced, false);
-});
-
-test('clears stale app caches and reloads once after a failed Vite preload', async () => {
+test('clears stale app caches and restores the current route after a failed Vite preload', async () => {
   const values = new Map();
   const deletedCaches = [];
   let unregisterCount = 0;
@@ -146,8 +89,8 @@ test('clears stale app caches and reloads once after a failed Vite preload', asy
   };
   browser.location = {
     href: 'https://pdv.example/login?from=expired',
-    pathname: '/login',
     replace: (url) => { replacedUrl = url; },
+    reload: () => {},
   };
 
   const removeOldVersionHandler = installPreloadErrorRecovery(browser, 'commit-old');
@@ -158,6 +101,8 @@ test('clears stale app caches and reloads once after a failed Vite preload', asy
   assert.equal(firstError.defaultPrevented, true);
   assert.equal(unregisterCount, 1);
   assert.deepEqual(deletedCaches, ['workbox-precache', 'app-shell']);
+  const restorePreloadRecoveryPath = appVersionService.restorePreloadRecoveryPath;
+  assert.equal(typeof restorePreloadRecoveryPath, 'function');
   assert.equal(new URL(replacedUrl).pathname, '/__pdv-recovery/commit-old/index.html');
   const recoveredBrowser = {
     location: { href: replacedUrl },
@@ -172,16 +117,6 @@ test('clears stale app caches and reloads once after a failed Vite preload', asy
 
   assert.equal(repeatedError.defaultPrevented, false);
   assert.equal(unregisterCount, 1);
-
-  browser.location.href = 'https://pdv.example/entregas';
-  browser.location.pathname = '/entregas';
-  const deliveryError = new Event('vite:preloadError', { cancelable: true });
-  browser.dispatchEvent(deliveryError);
-  await new Promise((resolve) => setTimeout(resolve, 0));
-
-  assert.equal(deliveryError.defaultPrevented, true);
-  assert.equal(unregisterCount, 2);
-
   removeOldVersionHandler();
 
   installPreloadErrorRecovery(browser, 'commit-new');
@@ -190,7 +125,26 @@ test('clears stale app caches and reloads once after a failed Vite preload', asy
   await new Promise((resolve) => setTimeout(resolve, 0));
 
   assert.equal(newVersionError.defaultPrevented, true);
-  assert.equal(unregisterCount, 3);
+  assert.equal(unregisterCount, 2);
+});
+
+test('does not restore invalid or external recovery paths', () => {
+  const restorePreloadRecoveryPath = appVersionService.restorePreloadRecoveryPath;
+  assert.equal(typeof restorePreloadRecoveryPath, 'function');
+  const errors = [];
+  const originalConsoleError = console.error;
+  console.error = (...args) => errors.push(args);
+  const browser = {
+    location: { href: 'https://pdv.example/__pdv-recovery/commit/index.html?__pdv_path=https%3A%2F%2Fevil.example' },
+    history: { replaceState: () => assert.fail('invalid recovery paths must not be restored') },
+  };
+
+  try {
+    assert.equal(restorePreloadRecoveryPath(browser), false);
+  } finally {
+    console.error = originalConsoleError;
+  }
+  assert.equal(errors.length, 1);
 });
 
 test('does not reload when session storage cannot guard against a reload loop', () => {

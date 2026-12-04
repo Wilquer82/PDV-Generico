@@ -1,11 +1,10 @@
-﻿import SearchableSelect from '../components/SearchableSelect.jsx';
+import SearchableSelect from '../components/SearchableSelect.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import api from '../services/api.jsx';
 import { useToast } from '../components/useToast.js';
 import Paginacao from '../components/Paginacao.jsx';
 import useUrlPagination from '../hooks/useUrlPagination.js';
 import EstadoLista from '../components/EstadoLista.jsx';
-import { parseNumericValue } from '../utils/numeric.js';
 
 const units = ['kg', 'L', 'un'];
 const purchaseQuantityStep = (unit) => unit === 'un' ? '1' : '0.001';
@@ -37,7 +36,7 @@ const money = (value) => `R$ ${Number(value || 0).toLocaleString('pt-BR', { mini
 const categoriasVenda = ['Bebidas Quentes', 'Bebidas geladas', 'Salgados', 'Doces', 'Congelados', 'Sorvetes', 'Pratos na Hora', 'Outros'];
 const formatQuantidade = (valor, unidade) => `${Number(valor || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} ${unidade}`;
 const formatCustoUnitario = (valor, unidade) => `R$ ${Number(valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/${unidade}`;
-const newSupply = () => ({ tipoProduto: 'insumo', nome: '', categoria: 'Outros', precoCompra: '', unidadeConteudo: 'un' });
+const newSupply = () => ({ tipoProduto: 'insumo', nome: '', categoria: 'Outros', unidadeConteudo: 'un' });
 const getNextProductCode = (productList) => {
   const maxNumber = productList.reduce((higher, product) => {
     const codeValue = Number(String(product.codigo || '').replace(/\D/g, ''));
@@ -82,7 +81,7 @@ export default function Purchases() {
       setPurchases(Array.isArray(data) ? data : data.dados);
       setTotalPurchases(Array.isArray(data) ? data.length : data.total);
     } catch (error) {
-      const message = error.response?.data?.msg || 'Não foi possível carregar as compras';
+      const message = error.response?.data?.msg || 'Nao foi possivel carregar as compras';
       setPurchaseLoadError(message);
       showToast(message, 'error');
     } finally {
@@ -175,7 +174,7 @@ export default function Purchases() {
         producaoPropria: tipoProduto === 'producao',
         categoria: tipoProduto === 'insumo' ? 'Insumos' : (supplyForm.categoria || 'Outros'),
         preco: 0,
-        precoCompra: parseNumericValue(supplyForm.precoCompra, 0),
+        precoCompra: 0,
         conteudoPorEmbalagem: 1,
         unidadeConteudo,
         unidadeCompra: unidadeConteudo,
@@ -211,7 +210,7 @@ export default function Purchases() {
       showToast('Insumo cadastrado e selecionado na compra', 'success');
     } catch (error) {
       const validationMessage = error.response?.data?.errors?.map((item) => item.msg).join('; ');
-      showToast(error.response?.data?.msg || validationMessage || 'Não foi possível cadastrar o insumo', 'error');
+      showToast(error.response?.data?.msg || validationMessage || 'Nao foi possivel cadastrar o insumo', 'error');
     } finally {
       setSavingSupply(false);
     }
@@ -234,7 +233,7 @@ export default function Purchases() {
       setEditingPurchaseId(null);
       await load();
     } catch (error) {
-      showToast(error.response?.data?.msg || 'Não foi possível salvar a compra', 'error');
+      showToast(error.response?.data?.msg || 'Nao foi possivel salvar a compra', 'error');
     } finally {
       setSaving(false);
     }
@@ -280,21 +279,21 @@ export default function Purchases() {
       setDeleteJustification('');
       await load();
     } catch (error) {
-      showToast(error.response?.data?.msg || 'Não foi possível excluir a compra', 'error');
+      showToast(error.response?.data?.msg || 'Nao foi possivel excluir a compra', 'error');
     } finally {
       setDeletingPurchase(false);
     }
   };
 
   return <div className="purchases-page">
-    <header className="page-heading"><div><span className="purchases-eyebrow">PRODUÇÃO / COMPRAS</span><h1>Compras</h1><p>Registre entradas de insumos e atualize o custo pelo recebimento.</p></div></header>
+    <header className="page-heading"><div><span className="purchases-eyebrow">PRODUCAO / COMPRAS</span><h1>Compras</h1><p>Registre entradas de insumos e atualize o custo pelo recebimento.</p></div></header>
     <form className="purchases-form" onSubmit={submit}>
       <div className="purchases-grid">
         <label>Fornecedor<input required list="purchase-supplier-suggestions" value={form.fornecedor} onChange={(event) => setForm({ ...form, fornecedor: event.target.value })} /><datalist id="purchase-supplier-suggestions">{supplierSuggestions.map((supplier) => <option key={supplier} value={supplier} />)}</datalist></label>
-        <label>Número da NF<input required value={form.numeroNF} onChange={(event) => setForm({ ...form, numeroNF: event.target.value })} /></label>
+        <label>Numero da NF<input required value={form.numeroNF} onChange={(event) => setForm({ ...form, numeroNF: event.target.value })} /></label>
         <label>Data<input required type="date" min={editingPurchaseId ? monthBounds.firstDay : undefined} max={editingPurchaseId ? monthBounds.lastDay : undefined} value={form.data} onChange={(event) => setForm({ ...form, data: event.target.value })} /></label>
         <label>Vencimento do pagamento<input required type="date" value={form.dataVencimentoPagamento} onChange={(event) => setForm({ ...form, dataVencimentoPagamento: event.target.value })} /></label>
-        <label>Atualização de custo<SearchableSelect value={form.metodoCusteio} onChange={(event) => setForm({ ...form, metodoCusteio: event.target.value })}><option value="media_ponderada">Média ponderada</option><option value="ultimo_preco">Último preço</option></SearchableSelect></label>
+        <label>Atualizacao de custo<SearchableSelect value={form.metodoCusteio} onChange={(event) => setForm({ ...form, metodoCusteio: event.target.value })}><option value="media_ponderada">Media ponderada</option><option value="ultimo_preco">Ultimo preco</option></SearchableSelect></label>
       </div>
       <p className="purchase-payment-note">Compras com vencimento futuro geram pendência no Contas a Pagar. Com vencimento hoje ou anterior, entram como pagas e registram a saída no fluxo de caixa.</p>
       {editingPurchaseId && <label className="purchase-justification-field">Justificativa da alteração<input required minLength="10" maxLength="1000" value={form.justificativa} onChange={(event) => setForm({ ...form, justificativa: event.target.value })} placeholder="Explique o motivo da correção" /></label>}
@@ -306,11 +305,11 @@ export default function Purchases() {
         const produtoSelecionado = products.find((product) => String(product._id) === String(item.produtoId));
         const unidadeExibicao = produtoSelecionado?.unidadeConteudo || unidadeConteudo;
         return <div className="purchase-item" key={`purchase-item-${index}`}>
-          <label className="purchase-product-field">Produto comprado<div className="purchase-product-input-group"><SearchableSelect required value={item.produtoId} onChange={(event) => selectProduct(index, event.target.value)}><option value="">Selecione</option>{products.map((product) => <option key={product._id} value={product._id}>{product.nome} [{product.tipo === 'insumo' ? 'Insumo' : 'Revenda'}]</option>)}</SearchableSelect><button type="button" className="secondary purchase-new-supply-button btn btn-ghost" onClick={() => openSupplyModal(index)}>+ Novo Produto</button></div></label>
+          <label className="purchase-product-field">Produto comprado<div className="purchase-product-input-group"><SearchableSelect required value={item.produtoId} onChange={(event) => selectProduct(index, event.target.value)}><option value="">Selecione</option>{products.map((product) => <option key={product._id} value={product._id}>{product.nome} [{product.tipo === 'insumo' ? 'Insumo' : 'Revenda'}]</option>)}</SearchableSelect><button type="button" className="secondary purchase-new-supply-button btn btn-ghost" onClick={() => openSupplyModal(index)}>➕ Novo Produto</button></div></label>
           <label>Valor total<input required type="number" min="0.01" step="0.01" value={item.valorTotal} onChange={(event) => updateItem(index, 'valorTotal', event.target.value)} /></label>
           <label>Quantidade comprada<input required type="number" min={purchaseQuantityMinimum(item.unidadeConteudo)} step={purchaseQuantityStep(item.unidadeConteudo)} value={item.quantidade} onChange={(event) => updateItem(index, 'quantidade', event.target.value)} /></label>
           <label>Unidade<SearchableSelect required value={item.unidadeConteudo} onChange={(event) => updateItem(index, 'unidadeConteudo', event.target.value)}>{units.map((unit) => <option key={unit}>{unit}</option>)}</SearchableSelect></label>
-          <div className="purchase-calculation"><span>Total: <strong>{formatQuantidade(total, unidadeExibicao)}</strong></span><span>Custo unitário: <strong>{formatCustoUnitario(unitCost, unidadeExibicao)}</strong></span></div>
+          <div className="purchase-calculation"><span>Total: <strong>{formatQuantidade(total, unidadeExibicao)}</strong></span><span>Custo unitario: <strong>{formatCustoUnitario(unitCost, unidadeExibicao)}</strong></span></div>
           <button type="button" className="danger" onClick={() => removeItem(index)} disabled={form.itens.length === 1}>Remover</button>
         </div>;
       })}</div>
@@ -321,7 +320,7 @@ export default function Purchases() {
       </div>
     </form>
     <section className="purchases-history">
-      <div className="purchases-section-heading"><h2>Histórico de compras</h2><span>{purchases.length} registro(s)</span></div>
+      <div className="purchases-section-heading"><h2>Historico de compras</h2><span>{purchases.length} registro(s)</span></div>
       <EstadoLista
         carregando={loadingPurchases}
         erro={purchaseLoadError}
@@ -347,7 +346,7 @@ export default function Purchases() {
               </div>
               <div className="purchase-history-summary">
                 <b>{money(purchase.valorTotal)}</b>
-                <span className="expand-icon">{isExpanded ? '−' : '+'}</span>
+                <span className="expand-icon">{isExpanded ? '▲' : '▼'}</span>
               </div>
             </div>
             {isExpanded && (
@@ -411,12 +410,11 @@ export default function Purchases() {
     </div>}
     {supplyModalOpen && <div className="purchase-supply-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSupplyModalOpen(false); }}>
       <form onSubmit={saveSupply} className="purchase-supply-modal" role="dialog" aria-modal="true" aria-labelledby="new-supply-title">
-        <div className="purchase-supply-modal-header"><div><h2 id="new-supply-title">+ Novo Produto</h2><p>Cadastre o insumo e continue o lançamento da compra.</p></div><button type="button" className="purchase-supply-button purchase-supply-close" onClick={() => setSupplyModalOpen(false)} aria-label="Fechar modal">×</button></div>
+        <div className="purchase-supply-modal-header"><div><h2 id="new-supply-title">➕ Novo Produto</h2><p>Cadastre o insumo e continue o lançamento da compra.</p></div><button type="button" className="purchase-supply-button purchase-supply-close" onClick={() => setSupplyModalOpen(false)} aria-label="Fechar modal">×</button></div>
         <div className="purchase-supply-grid">
           <label className="purchase-supply-field full">Tipo de produto<SearchableSelect value={supplyForm.tipoProduto} onChange={(event) => setSupplyForm({ ...supplyForm, tipoProduto: event.target.value })}><option value="insumo">Insumo</option><option value="revenda">Revenda</option></SearchableSelect></label>
           <label className="purchase-supply-field full">Nome *<input required value={supplyForm.nome} onChange={(event) => setSupplyForm({ ...supplyForm, nome: event.target.value })} placeholder="Ex.: Farinha de trigo" /></label>
           {supplyForm.tipoProduto !== 'insumo' && <label className="purchase-supply-field">Categoria<SearchableSelect value={supplyForm.categoria} onChange={(event) => setSupplyForm({ ...supplyForm, categoria: event.target.value })}>{categoriasVenda.map((categoria) => <option key={categoria} value={categoria}>{categoria}</option>)}</SearchableSelect></label>}
-          <label className="purchase-supply-field">Preço de compra (R$)<input type="number" min="0" step="0.01" value={supplyForm.precoCompra} onChange={(event) => setSupplyForm({ ...supplyForm, precoCompra: event.target.value })} /></label>
           <label className="purchase-supply-field">Unidade
             <SearchableSelect value={supplyForm.unidadeConteudo} onChange={(event) => setSupplyForm({ ...supplyForm, unidadeConteudo: event.target.value })}>{units.map((unit) => <option key={unit}>{unit}</option>)}</SearchableSelect></label>
         </div>

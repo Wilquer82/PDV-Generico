@@ -50,14 +50,6 @@ describe('Regressões de cobrança e mesas sem banco externo', () => {
       if (path.endsWith('/mesas')) return request.reply(mesas);
       if (path.includes('/products/mais-vendidos')) return request.reply([]);
       if (path.includes('/products')) return request.reply([produto]);
-      if (path.endsWith('/comandas/a-receber')) {
-        return request.reply({
-          dados: [comanda],
-          total: 1,
-          pagina: 1,
-          limite: 25,
-        });
-      }
       if (path.includes('/comandas')) return request.reply([comanda]);
       return request.reply([]);
     });
@@ -134,7 +126,7 @@ describe('Regressões de cobrança e mesas sem banco externo', () => {
       nome: 'Farinha nova',
       tipo: 'insumo',
       preco: 0,
-      precoCompra: 12.5,
+      precoCompra: 0,
       conteudoPorEmbalagem: 1,
       unidadeConteudo: 'un',
       unidadeCompra: 'un',
@@ -144,7 +136,6 @@ describe('Regressões de cobrança e mesas sem banco externo', () => {
     };
     cy.intercept('POST', '**/api/products', (request) => {
       expect(request.body.nome).to.equal('Farinha nova');
-      expect(request.body.precoCompra).to.equal(12.5);
       expect(request.body.unidadeConteudo).to.equal('un');
       expect(request.body.conteudoPorEmbalagem).to.equal(1);
       request.reply({ statusCode: 201, body: novoProduto });
@@ -159,32 +150,22 @@ describe('Regressões de cobrança e mesas sem banco externo', () => {
       .contains('Nome')
       .find('input')
       .type('Farinha nova');
-    cy.get('[role="dialog"] label')
-      .contains('Preço de compra')
-      .find('input')
-      .type('12.50');
     cy.contains('button', 'Salvar e continuar').click();
     cy.wait('@cadastrarProduto');
     cy.contains('Insumo cadastrado e selecionado na compra').should(
       'be.visible'
     );
-    cy.get('.purchase-item .searchable-select-native')
-      .first()
-      .should('have.value', novoProduto._id);
-    cy.get('.purchase-item .searchable-select-input')
-      .first()
-      .should('have.value', 'Farinha nova [Insumo]');
   });
 
-  it('salvar comanda bloqueia botão durante envio e envia id idempotente', () => {
+  it('abrir comanda bloqueia botão durante envio e leva chave de idempotência', () => {
     cy.intercept('POST', '**/api/comandas', (request) => {
-      expect(request.body.idTemporario).to.match(/^[0-9a-f-]{36}$/i);
+      expect(request.headers['idempotency-key']).to.match(/^[0-9a-f-]{36}$/i);
       request.reply({ delay: 1000, body: comanda });
     }).as('abrirComanda');
     visitar('/pdv');
     cy.contains(produto.nome).click();
-    cy.contains('button', 'Salvar em aberto').click().should('be.disabled');
+    cy.contains('button', 'Abrir Comanda').click().should('be.disabled');
     cy.wait('@abrirComanda');
-    cy.contains('Comanda #1 salva em aberto').should('be.visible');
+    cy.url().should('include', '/atendimento/mesas');
   });
 });

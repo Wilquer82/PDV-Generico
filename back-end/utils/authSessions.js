@@ -25,7 +25,7 @@ const emit = (res, scope, session, secret) => res.cookie(scopes[scope].cookie, `
 const issue = async (req, res, subject, scope, user = publicUser(subject)) => {
   const secret = crypto.randomBytes(48).toString('base64url');
   const session = await AuthSession.create({ subjectId: subject._id, kind: scope === 'courier' ? 'courier' : 'user', scope, tokenVersion: subject.tokenVersion ?? 0, tokenHash: hash(secret), expiresAt: new Date(Date.now() + duration) });
-  if (trustedOrigin(req)) emit(res, scope, session, secret);
+  if (req.headers.origin && trustedOrigin(req)) emit(res, scope, session, secret);
   return { user, token: access(user, session) };
 };
 const loadSubject = async session => {
@@ -72,7 +72,7 @@ const logoutAuth = (scope, bearerAuth) => async (req, res, next) => {
   const cookieLogout = readCookie(req, scope) && trustedOrigin(req) && req.get('X-CSRF-Protection') === '1';
   if (req.headers.authorization && !cookieLogout) return bearerAuth(req, res, next);
   const [id, secret, extra] = (readCookie(req, scope) || '').split('.');
-  if (!secret) return res.status(401).json({ msg: 'Sessão inválida ou expirada' });
+  if (!secret) return res.status(403).json({ msg: 'Acesso não autorizado' });
   return cookieProtection(req, res, async () => {
     try {
       if (extra || !mongoose.isObjectIdOrHexString(id) || !/^[A-Za-z0-9_-]{64}$/.test(secret)) return res.status(401).json({ msg: 'Sessão inválida ou expirada' });

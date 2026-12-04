@@ -1,3 +1,4 @@
+import { branding } from '../config/branding.js';
 import { EscPosBuilder } from '../utils/escpos.js';
 
 const PREFERENCE_KEY = 'pdv_impressora_preferida';
@@ -22,7 +23,7 @@ const DEFAULT_CONFIG = {
   paperWidth: '80mm',
   imprimirCupomAutomaticamente: true,
   imprimirCozinhaAutomaticamente: true,
-  empresa: { nome: 'SABOR DE ABRAÇO', cnpj: '', endereco: '', telefone: '' },
+  empresa: { nome: branding.name || 'PDV', cnpj: '', endereco: '', telefone: '' },
   setores: [{ nome: 'Cozinha', categorias: [] }],
   setorPadrao: 'Cozinha',
 };
@@ -99,10 +100,17 @@ export async function reimprimirPendente(id, options = {}) {
 export function carregarConfiguracaoImpressao() {
   try {
     const value = storage().getItem(CONFIG_KEY);
-    if (!value) return { ...DEFAULT_CONFIG, empresa: { ...DEFAULT_CONFIG.empresa }, setores: DEFAULT_CONFIG.setores.map((sector) => ({ ...sector, categorias: [...sector.categorias] })) };
+    const baseEmpresa = { nome: branding.name || 'PDV', cnpj: '', endereco: '', telefone: '' };
+    if (!value) {
+      return {
+        ...DEFAULT_CONFIG,
+        empresa: { ...baseEmpresa },
+        setores: DEFAULT_CONFIG.setores.map((sector) => ({ ...sector, categorias: [...sector.categorias] })),
+      };
+    }
     const config = JSON.parse(value);
     if (!config || typeof config !== 'object' || Array.isArray(config)) throw new TypeError('Formato de configuração inválido.');
-    const merged = { ...DEFAULT_CONFIG, ...config, empresa: { ...DEFAULT_CONFIG.empresa, ...config.empresa } };
+    const merged = { ...DEFAULT_CONFIG, ...config, empresa: { ...baseEmpresa, ...config.empresa } };
     if (!['58mm', '80mm'].includes(merged.paperWidth)
       || typeof merged.imprimirCupomAutomaticamente !== 'boolean'
       || typeof merged.imprimirCozinhaAutomaticamente !== 'boolean'
@@ -469,286 +477,207 @@ async function enviar(payload, html, { onFallback, jobType = 'impressao', jobId 
     attempts.push({ method: 'local', message: `Não foi possível salvar para reimpressão: ${error.message}` });
   }
   const recovery = pendingId
-    ? 'Verifique a impressora e tente reimprimir no menu.'
-    : 'Não foi possível guardar o trabalho para reimpressão neste dispositivo.';
-  throw new ImpressaoError(
-    `A impressão falhou. ${recovery} ${attempts.map((attempt) => `${attempt.method}: ${attempt.message}`).join(' | ')}`,
-    attempts,
-    pendingId,
-  );
+    ? ' O trabalho ficou salvo neste dispositivo para reimpressão.'
+    : '';
+  throw new ImpressaoError(`Não foi possível imprimir.${recovery}`, attempts, pendingId);
 }
 
-const dinheiro = (value) => Number(value || 0).toFixed(2).replace('.', ',');
-const texto = (value) => String(value ?? '').replace(/[\r\n]+/g, ' ').trim();
-const escapeHtml = (value) => texto(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-const columns = (paperWidth) => paperWidth === '58mm' ? 32 : 48;
-const makeBuilder = (paperWidth) => new EscPosBuilder({ separatorWidth: columns(paperWidth) });
-const list = (value) => Array.isArray(value) ? value : [];
-const line = (builder, label, value, width) => {
-  const left = texto(label);
-  const right = texto(value);
-  const gap = Math.max(1, width - left.length - right.length);
-  builder.text(`${left}${' '.repeat(gap)}${right}`);
-  builder.newline();
-};
+function money(value) {
+  return Number(value || 0).toFixed(2).replace('.', ',');
+}
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function paperChars(paperWidth) {
+  return paperWidth === '58mm' ? 32 : 48;
+}
 
 export function montarCupomVenda(venda, { empresa = {}, paperWidth = '80mm' } = {}) {
-  if (!venda || !Array.isArray(venda.itens)) throw new TypeError('Venda inválida para impressão.');
-  const width = columns(paperWidth);
-  const builder = makeBuilder(paperWidth);
-  builder.init();
-  builder.align('center');
-  builder.bold(true);
-  builder.text(empresa.nome || 'SABOR DE ABRAÇO');
-  builder.newline();
-  builder.bold(false);
-  [empresa.cnpj, empresa.endereco, empresa.telefone].filter(Boolean).forEach((value) => {
-    builder.text(texto(value));
-    builder.newline();
-  });
-  builder.align('left');
+  const builder = new EscPosBuilder({ charsPerLine: paperChars(paperWidth) });
+  const nomeEmpresa = empresa.nome || branding.name || 'PDV';
+  builder.align('center').bold(true).text(nomeEmpresa).bold(false).newLine();
+  if (empresa.endereco) builder.text(empresa.endereco).newLine();
+  if (empresa.telefone) builder.text(`Tel: ${empresa.telefone}`).newLine();
+  if (empresa.cnpj) builder.text(`CNPJ: ${empresa.cnpj}`).newLine();
+  builder.separator().align('left');
+  builder.text(`Pedido: #${venda.numero || ''}`).newLine();
+  if (venda.comandaNumero) builder.text(`Comanda: #${venda.comandaNumero}`).newLine();
+  builder.text(`Data: ${new Date(venda.createdAt || Date.now()).toLocaleString('pt-BR')}`).newLine();
+  if (venda.clienteNome) builder.text(`Cliente: ${venda.clienteNome}`).newLine();
+  if (venda.atendente) builder.text(`Atendente: ${venda.atendente}`).newLine();
   builder.separator();
-  builder.text(`Pedido: #${texto(venda.numero || venda._id || '')}`);
-  builder.newline();
-  if (venda.comandaNumero) {
-    builder.text(`Comanda: #${texto(venda.comandaNumero)}`);
-    builder.newline();
-  }
-  builder.text(`Data: ${new Date(venda.createdAt || Date.now()).toLocaleString('pt-BR')}`);
-  builder.newline();
-  builder.separator();
-  for (const item of venda.itens) {
-    const qtd = Number(item.quantidade || 0);
-    const nome = texto(item.nome || item.produtoNome || 'Item');
-    const unitario = Number(item.precoUnitario || 0);
-    builder.text(`${qtd} x ${nome}`);
-    builder.newline();
-    line(builder, '  Unitário', `R$ ${dinheiro(unitario)}`, width);
-    line(builder, '  Total', `R$ ${dinheiro(qtd * unitario)}`, width);
-    for (const note of [...list(item.modificadores), item.observacao].filter(Boolean)) {
-      builder.text(`  ${texto(note)}`);
-      builder.newline();
-    }
+  for (const item of venda.itens || []) {
+    const total = Number(item.quantidade || 0) * Number(item.precoUnitario || 0);
+    builder.text(`${item.quantidade}x ${item.nome}`).newLine();
+    builder.text(`   R$ ${money(item.precoUnitario)}  R$ ${money(total)}`).newLine();
+    if (item.modificadores?.length) builder.text(`   ${item.modificadores.join(' | ')}`).newLine();
   }
   builder.separator();
-  line(builder, 'Subtotal', `R$ ${dinheiro(venda.subtotal ?? venda.total)}`, width);
-  if (Number(venda.desconto) > 0) line(builder, 'Desconto', `-R$ ${dinheiro(venda.desconto)}`, width);
-  if (Number(venda.taxaEntrega) > 0) line(builder, 'Taxa entrega', `R$ ${dinheiro(venda.taxaEntrega)}`, width);
-  builder.bold(true);
-  line(builder, 'TOTAL', `R$ ${dinheiro(venda.total ?? venda.valorTotal)}`, width);
-  builder.bold(false);
-  const payments = venda.pagamentos || venda.historicoPagamentos || [];
-  if (!Array.isArray(payments)) throw new TypeError('A lista de pagamentos da venda é inválida.');
-  payments.forEach((payment) => line(builder, paymentLabels[payment.tipo || payment.formaPagamento] || texto(payment.tipo || payment.formaPagamento || 'Pagamento'), `R$ ${dinheiro(payment.valorRecebido ?? payment.valor)}`, width));
-  const nfce = venda.nfce;
-  if (nfce?.status === 'autorizada') {
+  builder.text(`Subtotal: R$ ${money(venda.subtotal || venda.total)}`).newLine();
+  if (Number(venda.taxaEntrega) > 0) builder.text(`Taxa entrega: R$ ${money(venda.taxaEntrega)}`).newLine();
+  if (Number(venda.desconto) > 0) builder.text(`Desconto: -R$ ${money(venda.desconto)}`).newLine();
+  builder.bold(true).text(`TOTAL: R$ ${money(venda.total)}`).bold(false).newLine();
+  if (Array.isArray(venda.pagamentos) && venda.pagamentos.length) {
     builder.separator();
-    builder.align('center');
-    builder.bold(true);
-    builder.text('DOCUMENTO FISCAL');
-    builder.newline();
-    builder.bold(false);
-    builder.align('left');
-    builder.text(`Chave: ${texto(nfce.chaveAcesso || nfce.chave || '')}`);
-    builder.newline();
-    if (nfce.urlDanfe) {
-      builder.text(`DANFE: ${texto(nfce.urlDanfe)}`);
-      builder.newline();
-    }
-    if (nfce.protocolo) {
-      builder.text(`Protocolo: ${texto(nfce.protocolo)}`);
-      builder.newline();
-    }
-    if (nfce.qrCode || nfce.urlDanfe) {
-      builder.align('center');
-      builder.qrcode(nfce.qrCode || nfce.urlDanfe);
-      builder.align('left');
+    builder.text('PAGAMENTOS').newLine();
+    for (const pagamento of venda.pagamentos) {
+      const label = pagamento.rotuloPagamento || paymentLabels[pagamento.tipo] || pagamento.tipo;
+      builder.text(`${label}: R$ ${money(pagamento.valorRecebido)}`).newLine();
     }
   }
-  builder.align('center');
-  builder.newline();
-  builder.text('Obrigado pela preferência!');
-  builder.newline(3);
-  builder.cut();
-  return builder.toUint8Array();
+  if (venda.nfce?.status === 'autorizada') {
+    builder.separator().bold(true).text('DOCUMENTO FISCAL').bold(false).newLine();
+    if (venda.nfce.chaveAcesso) builder.text(`Chave: ${venda.nfce.chaveAcesso}`).newLine();
+    if (venda.nfce.protocolo) builder.text(`Protocolo: ${venda.nfce.protocolo}`).newLine();
+    if (venda.nfce.urlDanfe) builder.text(venda.nfce.urlDanfe).newLine();
+  }
+  builder.separator().align('center').text(nomeEmpresa).newLine().text('Obrigado!').newLine().feed(3).cut();
+  const html = buildCupomHtml(venda, empresa);
+  return { payload: builder.toUint8Array(), html };
+}
+
+function buildCupomHtml(venda, empresa = {}) {
+  const nomeEmpresa = escapeHtml(empresa.nome || branding.name || 'PDV');
+  const itens = (venda.itens || []).map((item) => {
+    const total = Number(item.quantidade || 0) * Number(item.precoUnitario || 0);
+    const mods = item.modificadores?.length ? `<small>${escapeHtml(item.modificadores.join(' | '))}</small>` : '';
+    return `<div class="linha"><span>${escapeHtml(item.quantidade)}x ${escapeHtml(item.nome)}${mods}</span><b>R$ ${money(total)}</b></div>`;
+  }).join('');
+  const pags = (venda.pagamentos || []).map((p) => {
+    const label = escapeHtml(p.rotuloPagamento || paymentLabels[p.tipo] || p.tipo);
+    return `<div class="linha"><span>${label}</span><b>R$ ${money(p.valorRecebido)}</b></div>`;
+  }).join('');
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+    *{box-sizing:border-box;font-family:'Courier New',monospace;font-size:12px}
+    body{width:76mm;margin:0;padding:4mm;color:#000}
+    .center{text-align:center}.marca{font-size:16px;font-weight:bold}
+    .separador{border-top:1px dashed #000;margin:8px 0}
+    .linha{display:flex;justify-content:space-between;gap:8px;padding:3px 0}
+    .total{border-top:2px solid #000;padding-top:7px;margin-top:6px;font-weight:bold;font-size:14px}
+    small{display:block;font-size:10px}
+    @media print{@page{margin:0;size:80mm auto}body{margin:4mm}}
+  </style></head><body>
+  <div class="center marca">${nomeEmpresa}</div>
+  ${empresa.endereco ? `<div class="center">${escapeHtml(empresa.endereco)}</div>` : ''}
+  ${empresa.telefone ? `<div class="center">Tel: ${escapeHtml(empresa.telefone)}</div>` : ''}
+  <div class="separador"></div>
+  <div>Pedido: #${escapeHtml(venda.numero)}</div>
+  ${venda.comandaNumero ? `<div>Comanda: #${escapeHtml(venda.comandaNumero)}</div>` : ''}
+  <div>Data: ${escapeHtml(new Date(venda.createdAt || Date.now()).toLocaleString('pt-BR'))}</div>
+  ${venda.clienteNome ? `<div>Cliente: ${escapeHtml(venda.clienteNome)}</div>` : ''}
+  <div class="separador"></div>
+  ${itens}
+  <div class="separador"></div>
+  <div class="linha"><span>Subtotal</span><b>R$ ${money(venda.subtotal || venda.total)}</b></div>
+  ${Number(venda.taxaEntrega) > 0 ? `<div class="linha"><span>Taxa entrega</span><b>R$ ${money(venda.taxaEntrega)}</b></div>` : ''}
+  ${Number(venda.desconto) > 0 ? `<div class="linha"><span>Desconto</span><b>-R$ ${money(venda.desconto)}</b></div>` : ''}
+  <div class="linha total"><span>TOTAL</span><b>R$ ${money(venda.total)}</b></div>
+  ${pags ? `<div class="separador"></div><div><b>PAGAMENTOS</b></div>${pags}` : ''}
+  <div class="separador"></div>
+  <div class="center"><b>${nomeEmpresa}</b><br>Obrigado!</div>
+  </body></html>`;
 }
 
 export function montarPedidosCozinha(pedido, {
   setores = DEFAULT_SECTORS,
-  paperWidth = '80mm',
+  setorPadrao = 'Cozinha',
   categoriasPorProduto = {},
-  setorPadrao,
+  paperWidth = '80mm',
 } = {}) {
-  if (!pedido || !Array.isArray(pedido.itens)) throw new TypeError('Pedido inválido para impressão.');
-  const validSectors = Array.isArray(setores) && setores.length ? setores : DEFAULT_SECTORS;
-  if (validSectors.some((sector) => !sector || typeof sector.nome !== 'string' || !sector.nome.trim())) {
-    throw new TypeError('Cada setor de cozinha precisa ter um nome.');
-  }
-  if (!categoriasPorProduto || typeof categoriasPorProduto !== 'object' || Array.isArray(categoriasPorProduto)) {
-    throw new TypeError('O mapeamento de categorias por produto é inválido.');
-  }
-  if (typeof setorPadrao !== 'undefined' && (typeof setorPadrao !== 'string' || !setorPadrao.trim())) {
-    throw new TypeError('O setor padrão precisa ser um nome válido.');
-  }
-  const groups = new Map();
-  for (const item of pedido.itens) {
-    const category = item.categoria || item.produto?.categoria || item.produtoId?.categoria
-      || categoriasPorProduto[String(item.produtoId?._id || item.produtoId)] || '';
-    const sector = validSectors.find((candidate) => candidate.nome === item.setor
-      || (Array.isArray(candidate.categorias) && candidate.categorias.includes(category)))
-      || validSectors.find((candidate) => candidate.nome === (setorPadrao || 'Cozinha'))
-      || validSectors[0];
-    if (!groups.has(sector.nome)) groups.set(sector.nome, []);
-    groups.get(sector.nome).push(item);
-  }
-  return [...groups.entries()].map(([sectorName, items]) => {
-    const builder = makeBuilder(paperWidth);
-    builder.init();
-    builder.align('center');
-    builder.bold(true);
-    builder.fontSize('large');
-    builder.text(texto(sectorName).toUpperCase());
-    builder.newline();
-    builder.fontSize('normal');
-    builder.bold(false);
-    const channel = pedido.tipoAtendimento === 'delivery' || pedido.entrega ? `DELIVERY — #${texto(pedido.numero || pedido._id || '')}`
-      : `Mesa ${texto(pedido.mesa?.numero || pedido.mesa || pedido.numeroMesa || '')}`;
-    builder.text(channel);
-    builder.newline();
-    if (pedido.clienteNome) {
-      builder.text(`Cliente: ${texto(pedido.clienteNome)}`);
-      builder.newline();
-    }
-    builder.text(new Date(pedido.createdAt || Date.now()).toLocaleString('pt-BR'));
-    builder.newline();
-    builder.separator();
-    for (const item of items) {
-      builder.bold(true);
-      builder.text(`${item.quantidade || 1} x ${texto(item.nome || item.produtoNome || 'Item')}`);
-      builder.newline();
-      builder.bold(false);
-      for (const observation of [...list(item.modificadores), item.observacao].filter(Boolean)) {
-        builder.align('center');
-        builder.bold(true);
-        builder.text(`** ${texto(observation).toUpperCase()} **`);
-        builder.newline();
-        builder.bold(false);
-        builder.align('left');
+  const grupos = new Map();
+  for (const sector of setores) grupos.set(sector.nome, []);
+  if (!grupos.has(setorPadrao)) grupos.set(setorPadrao, []);
+
+  for (const item of pedido.itens || []) {
+    const categoria = categoriasPorProduto[String(item.produtoId || item._id || '')] || item.categoria || '';
+    let destino = setorPadrao;
+    for (const sector of setores) {
+      if (sector.categorias?.includes(categoria)) {
+        destino = sector.nome;
+        break;
       }
     }
-    if (pedido.observacao) {
-      builder.separator();
-      builder.bold(true);
-      builder.text(`OBS: ${texto(pedido.observacao)}`);
-      builder.newline();
-      builder.bold(false);
-    }
-    builder.newline(3);
-    builder.cut();
-    return { setor: sectorName, itens: items, data: builder.toUint8Array() };
-  });
-}
+    if (!grupos.has(destino)) grupos.set(destino, []);
+    grupos.get(destino).push(item);
+  }
 
-function htmlCupom(venda, { empresa = {}, paperWidth = '80mm' } = {}) {
-  const itemRows = venda.itens.map((item) => {
-    const notes = [...list(item.modificadores), item.observacao].filter(Boolean)
-      .map((note) => `<small>${escapeHtml(note)}</small>`).join('');
-    return `<div><b>${escapeHtml(item.quantidade)} x ${escapeHtml(item.nome || item.produtoNome || 'Item')}</b><div class="line"><span>Unitário</span><span>R$ ${dinheiro(item.precoUnitario)}</span></div><div class="line"><span>Total</span><span>R$ ${dinheiro(Number(item.quantidade) * Number(item.precoUnitario))}</span></div>${notes}</div>`;
-  }).join('<hr>');
-  const payments = list(venda.pagamentos || venda.historicoPagamentos)
-    .map((payment) => `<div class="line"><span>${escapeHtml(payment.rotuloPagamento || paymentLabels[payment.tipo || payment.formaPagamento] || payment.tipo || payment.formaPagamento || 'Pagamento')}</span><span>R$ ${dinheiro(payment.valorRecebido ?? payment.valor)}</span></div>`)
-    .join('');
-  const nfce = venda.nfce?.status === 'autorizada' ? `<hr><h3>DOCUMENTO FISCAL</h3><p>Chave: ${escapeHtml(venda.nfce.chaveAcesso || venda.nfce.chave || '')}</p>${venda.nfce.urlDanfe ? `<p>DANFE: ${escapeHtml(venda.nfce.urlDanfe)}</p>` : ''}${venda.nfce.protocolo ? `<p>Protocolo: ${escapeHtml(venda.nfce.protocolo)}</p>` : ''}<p>QR Code: ${escapeHtml(venda.nfce.qrCode || venda.nfce.urlDanfe || '')}</p>` : '';
-  const width = paperWidth === '58mm' ? '54mm' : '76mm';
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Cupom</title><style>body{font:12px monospace;width:${width};margin:0;padding:3mm;color:#000}h2,h3,p{text-align:center;margin:4px 0;overflow-wrap:anywhere}.line{display:flex;justify-content:space-between;gap:4px;margin:4px 0}small{display:block;font-weight:bold;text-align:center}hr{border:0;border-top:1px dashed #000}.total{font-size:15px;font-weight:bold;border-top:2px solid #000;padding-top:6px}@page{margin:0;size:${paperWidth} auto}</style></head><body><h2>${escapeHtml(empresa.nome || 'SABOR DE ABRAÇO')}</h2><p>${escapeHtml(empresa.cnpj || '')}<br>${escapeHtml(empresa.endereco || '')}<br>${escapeHtml(empresa.telefone || '')}</p><hr><div>Pedido: #${escapeHtml(venda.numero || venda._id || '')}</div>${venda.comandaNumero ? `<div>Comanda: #${escapeHtml(venda.comandaNumero)}</div>` : ''}<div>Data: ${escapeHtml(new Date(venda.createdAt || Date.now()).toLocaleString('pt-BR'))}</div><hr>${itemRows}<hr><div class="line"><span>Subtotal</span><b>R$ ${dinheiro(venda.subtotal ?? venda.total)}</b></div>${Number(venda.desconto) > 0 ? `<div class="line"><span>Desconto</span><b>-R$ ${dinheiro(venda.desconto)}</b></div>` : ''}${Number(venda.taxaEntrega) > 0 ? `<div class="line"><span>Taxa entrega</span><b>R$ ${dinheiro(venda.taxaEntrega)}</b></div>` : ''}<div class="line total"><span>TOTAL</span><b>R$ ${dinheiro(venda.total ?? venda.valorTotal)}</b></div>${payments ? `<hr><h3>PAGAMENTOS</h3>${payments}` : ''}${nfce}<hr><p>Obrigado pela preferência!</p></body></html>`;
+  const tickets = [];
+  for (const [setor, itens] of grupos.entries()) {
+    if (!itens.length) continue;
+    const builder = new EscPosBuilder({ charsPerLine: paperChars(paperWidth) });
+    builder.align('center').bold(true).text(setor.toUpperCase()).bold(false).newLine();
+    builder.text(`Pedido #${pedido.numero || ''}`).newLine();
+    if (pedido.comandaNumero) builder.text(`Comanda #${pedido.comandaNumero}`).newLine();
+    const mesaNumero = pedido.mesa && typeof pedido.mesa === 'object' ? pedido.mesa.numero : pedido.mesa;
+    if (mesaNumero !== undefined && mesaNumero !== null && String(mesaNumero).trim()) {
+      builder.text(`Mesa ${mesaNumero}`).newLine();
+    }
+    builder.separator().align('left');
+    for (const item of itens) {
+      builder.bold(true).text(`${item.quantidade}x ${item.nome}`).bold(false).newLine();
+      if (item.modificadores?.length) builder.text(`  ${item.modificadores.join(', ')}`).newLine();
+      if (item.observacao) builder.bold(true).text(`  Obs: ${String(item.observacao).toLocaleUpperCase('pt-BR')}`).bold(false).newLine();
+    }
+    builder.feed(3).cut();
+    const html = `<!DOCTYPE html><html><body style="font-family:monospace;width:76mm;padding:4mm">
+      <h3 style="text-align:center">${escapeHtml(setor)}</h3>
+      <div>Pedido #${escapeHtml(pedido.numero)}</div>
+      ${(itens).map((item) => `<div><b>${escapeHtml(item.quantidade)}x ${escapeHtml(item.nome)}</b></div>`).join('')}
+    </body></html>`;
+    tickets.push({ setor, payload: builder.toUint8Array(), html });
+  }
+  return tickets;
 }
 
 export async function imprimirCupomVenda(venda, options = {}) {
-  const payload = montarCupomVenda(venda, options);
-  return enviar(payload, htmlCupom(venda, options), { ...options, jobType: `cupom-${venda.numero || venda._id || 'venda'}` });
+  const config = options.empresa ? options : { ...carregarConfiguracaoImpressao(), ...options };
+  const { payload, html } = montarCupomVenda(venda, {
+    empresa: config.empresa || { nome: branding.name || 'PDV' },
+    paperWidth: config.paperWidth || '80mm',
+  });
+  return enviar(payload, html, { ...options, jobType: 'cupom-venda' });
 }
 
 export async function imprimirPedidoCozinha(pedido, options = {}) {
-  const tickets = montarPedidosCozinha(pedido, options);
+  const config = { ...carregarConfiguracaoImpressao(), ...options };
+  const tickets = montarPedidosCozinha(pedido, {
+    setores: config.setores || DEFAULT_SECTORS,
+    setorPadrao: config.setorPadrao || 'Cozinha',
+    categoriasPorProduto: options.categoriasPorProduto || {},
+    paperWidth: config.paperWidth || '80mm',
+  });
   const results = [];
-  const failedTickets = [];
   for (const ticket of tickets) {
-    const width = options.paperWidth === '58mm' ? '54mm' : '76mm';
-    const html = `<!doctype html><html><head><meta charset="utf-8"><style>body{font:14px monospace;width:${width};overflow-wrap:anywhere}h2{text-align:center}li{margin:12px 0;font-weight:bold}.obs{font-size:18px;text-align:center}</style></head><body><h2>${escapeHtml(ticket.setor)}</h2><h3>${escapeHtml(pedido.tipoAtendimento === 'delivery' || pedido.entrega ? `DELIVERY — #${pedido.numero || ''}` : `Mesa ${pedido.mesa?.numero || pedido.mesa || pedido.numeroMesa || ''}`)}</h3><p>${escapeHtml(new Date(pedido.createdAt || Date.now()).toLocaleString('pt-BR'))}</p><ul>${ticket.itens.map((item) => `<li>${escapeHtml(item.quantidade)} x ${escapeHtml(item.nome || item.produtoNome)}${[...list(item.modificadores), item.observacao].filter(Boolean).map((observation) => `<div class="obs">** ${escapeHtml(observation)} **</div>`).join('')}</li>`).join('')}</ul>${pedido.observacao ? `<p class="obs">OBS: ${escapeHtml(pedido.observacao)}</p>` : ''}</body></html>`;
-    try {
-      results.push({ setor: ticket.setor, ...(await enviar(ticket.data, html, { ...options, jobType: `cozinha-${ticket.setor}-${pedido.numero || pedido._id || 'pedido'}` })) });
-    } catch (error) {
-      failedTickets.push(error);
-    }
-  }
-  if (failedTickets.length) {
-    const attempts = failedTickets.flatMap((error) => error.attempts || []);
-    throw new ImpressaoError(
-      `${failedTickets.length} setor(es) não foram impressos. Consulte as impressões pendentes para reimprimir.`,
-      attempts,
-      failedTickets[0].pendingId,
-    );
+    results.push(await enviar(ticket.payload, ticket.html, {
+      ...options,
+      jobType: `cozinha-${ticket.setor}`,
+    }));
   }
   return results;
 }
 
 export async function imprimirNFCeDanfe(data, options = {}) {
-  if (!data) throw new TypeError('Dados da NFC-e ausentes.');
-  if (data.pdf) {
-    const isBlob = typeof Blob !== 'undefined' && data.pdf instanceof Blob;
-    const pdfUrl = isBlob ? URL.createObjectURL(data.pdf) : String(data.pdf);
-    if (!isBlob && !/^(https?:|blob:|data:application\/pdf(?:;|,))/i.test(pdfUrl)) {
-      throw new TypeError('O PDF da NFC-e precisa usar uma URL HTTP(S), Blob ou data:application/pdf.');
-    }
-    const html = `<!doctype html><html><body style="margin:0"><iframe title="DANFE NFC-e" src="${escapeHtml(pdfUrl)}" style="border:0;width:100vw;height:100vh"></iframe></body></html>`;
-    try {
-      await imprimirNoSistema(html);
-      return { success: true, method: 'sistema' };
-    } finally {
-      if (isBlob) URL.revokeObjectURL(pdfUrl);
-    }
-  }
-  const receipt = {
-    numero: data.numero || data.nfce?.numero,
-    itens: [],
-    subtotal: data.total || data.nfce?.total || 0,
-    total: data.total || data.nfce?.total || 0,
-    nfce: data.nfce || data,
-  };
-  const builder = makeBuilder(options.paperWidth || '80mm');
-  builder.init();
-  builder.align('center');
-  builder.bold(true);
-  builder.text('DANFE NFC-e');
-  builder.newline();
-  builder.bold(false);
-  builder.text(`Nº ${texto(receipt.nfce.numero || receipt.numero || '')}`);
-  builder.newline();
-  builder.text(`Chave: ${texto(receipt.nfce.chaveAcesso || receipt.nfce.chave || '')}`);
-  builder.newline();
-  builder.text(`Protocolo: ${texto(receipt.nfce.protocolo || '')}`);
-  builder.newline();
-  if (receipt.nfce.qrCode || receipt.nfce.urlDanfe) builder.qrcode(receipt.nfce.qrCode || receipt.nfce.urlDanfe);
-  builder.newline(3);
-  builder.cut();
-  const html = `<!doctype html><html><body style="font:12px monospace;width:76mm"><h2>DANFE NFC-e</h2><p>Chave: ${escapeHtml(receipt.nfce.chaveAcesso || receipt.nfce.chave || '')}</p><p>Protocolo: ${escapeHtml(receipt.nfce.protocolo || '')}</p><p>QR: ${escapeHtml(receipt.nfce.qrCode || receipt.nfce.urlDanfe || '')}</p></body></html>`;
-  return enviar(builder.toUint8Array(), html, { ...options, jobType: `nfce-${receipt.numero || 'danfe'}` });
+  const html = data?.html || data?.danfeHtml || '';
+  if (!html) throw new Error('DANFE não disponível para impressão.');
+  const builder = new EscPosBuilder();
+  builder.align('center').text('NFC-e').newLine().text(data?.chave || '').newLine().feed(2).cut();
+  return enviar(builder.toUint8Array(), html, { ...options, jobType: 'nfce-danfe' });
 }
 
 export async function imprimirTeste(options = {}) {
-  const builder = makeBuilder(options.paperWidth || '80mm');
-  builder.init();
-  builder.align('center');
-  builder.bold(true);
-  builder.text('TESTE DE IMPRESSORA');
-  builder.newline();
-  builder.bold(false);
-  builder.separator();
-  builder.text('Bluetooth BLE / USB');
-  builder.newline();
-  builder.text(new Date().toLocaleString('pt-BR'));
-  builder.newline(3);
-  builder.cut();
-  const html = '<!doctype html><html><body style="font:14px monospace;text-align:center"><h2>TESTE DE IMPRESSORA</h2><hr>Bluetooth BLE / USB</body></html>';
+  const config = { ...carregarConfiguracaoImpressao(), ...options };
+  const empresa = config.empresa || { nome: branding.name || 'PDV' };
+  const builder = new EscPosBuilder({ charsPerLine: paperChars(config.paperWidth || '80mm') });
+  builder.align('center').bold(true).text(empresa.nome || branding.name || 'PDV').bold(false).newLine();
+  builder.text('Teste de impressão').newLine().feed(3).cut();
+  const html = `<!DOCTYPE html><html><body style="font-family:monospace;text-align:center;padding:12px">
+    <h2>${escapeHtml(empresa.nome || branding.name || 'PDV')}</h2><p>Teste de impressão</p></body></html>`;
   return enviar(builder.toUint8Array(), html, { ...options, jobType: 'teste-impressora' });
 }

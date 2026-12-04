@@ -3,7 +3,6 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import api from '../services/api.jsx';
 import { exportarCSV, dataArquivoCSV } from '../utils/exportarCsv.js';
-import { parseNumericValue } from '../utils/numeric.js';
 import { useToast } from '../components/useToast.js';
 import ConfirmarAcao from '../components/ConfirmarAcao.jsx';
 import AreaTabs from '../components/AreaTabs.jsx';
@@ -50,7 +49,6 @@ export default function Financeiro() {
     dataInicio: searchParams.get('dataInicio') || '',
     dataFim: searchParams.get('dataFim') || '',
   }));
-  const [buscaDescricao, setBuscaDescricao] = useState('');
   const [form, setForm] = useState({ descricao: '', categoria: 'Outros', fornecedor: '', valor: '', dataVencimento: '', recorrente: false });
   const [despesaEmEdicao, setDespesaEmEdicao] = useState(null);
   const [alterarFuturasRecorrentes, setAlterarFuturasRecorrentes] = useState(false);
@@ -82,7 +80,6 @@ export default function Financeiro() {
             ...(filtro.categoria ? { categoria: filtro.categoria } : {}),
             ...(filtro.dataInicio ? { dataInicio: filtro.dataInicio } : {}),
             ...(filtro.dataFim ? { dataFim: filtro.dataFim } : {}),
-            ...(buscaDescricao.trim() ? { descricao: buscaDescricao.trim() } : {}),
           },
         });
         const data = despesasResponse.data;
@@ -113,7 +110,7 @@ export default function Financeiro() {
 
     load();
     return () => { active = false; };
-  }, [mesSelecionado, mesComparacaoA, mesComparacaoB, showToast, tab, tentativaCarregamento, user, paginaAtual, limiteAtual, filtro, buscaDescricao]);
+  }, [mesSelecionado, mesComparacaoA, mesComparacaoB, showToast, tab, tentativaCarregamento, user, paginaAtual, limiteAtual, filtro]);
 
   useEffect(() => {
     if (!user || user.role !== 'admin' || tab !== 'despesas') return undefined;
@@ -142,7 +139,6 @@ export default function Financeiro() {
   }, [mesSelecionado, showToast, tab, tentativaResumo, user]);
 
   const despesasFiltradas = despesas;
-  const temFiltrosDespesa = Boolean(filtro.status || filtro.categoria || filtro.dataInicio || filtro.dataFim || buscaDescricao.trim());
 
   const recarregarDespesas = async () => {
     const mesConsultado = mesSelecionado;
@@ -158,7 +154,6 @@ export default function Financeiro() {
             ...(filtro.categoria ? { categoria: filtro.categoria } : {}),
             ...(filtro.dataInicio ? { dataInicio: filtro.dataInicio } : {}),
             ...(filtro.dataFim ? { dataFim: filtro.dataFim } : {}),
-            ...(buscaDescricao.trim() ? { descricao: buscaDescricao.trim() } : {}),
           },
         }),
         api.get('/despesas/resumo', { params: { mes: mesConsultado } }),
@@ -198,14 +193,8 @@ export default function Financeiro() {
     paginacaoDespesas.definirFiltro(nome, valor);
   };
 
-  const alterarBuscaDescricao = (event) => {
-    setBuscaDescricao(event.target.value);
-    paginacaoDespesas.alterarPagina(1);
-  };
-
   const limparFiltrosDespesas = () => {
     setFiltro({ status: '', categoria: '', dataInicio: '', dataFim: '' });
-    setBuscaDescricao('');
     paginacaoDespesas.limparFiltros(['status', 'categoria', 'dataInicio', 'dataFim']);
   };
 
@@ -215,23 +204,19 @@ export default function Financeiro() {
 
   const salvarDespesa = async (event) => {
     event.preventDefault();
-    const valor = parseNumericValue(form.valor, Number.NaN);
-    if (!Number.isFinite(valor) || valor <= 0) return showToast('Informe um valor de despesa válido.', 'warning');
     setSalvandoDespesa(true);
     try {
       const payload = {
         descricao: form.descricao,
         categoria: form.categoria,
         fornecedor: form.fornecedor,
-        valor,
+        valor: Number(form.valor),
       };
 
       if (despesaEmEdicao) {
         const propagarFuturas = despesaEmEdicao.recorrente && alterarFuturasRecorrentes;
         if (propagarFuturas && formatoVencimentoRecorrente === 'dia') {
-          const diaVencimento = parseNumericValue(diaVencimentoRecorrente, Number.NaN);
-          if (!Number.isInteger(diaVencimento) || diaVencimento < 1 || diaVencimento > 31) return showToast('Informe um dia de vencimento entre 1 e 31.', 'warning');
-          payload.diaVencimento = diaVencimento;
+          payload.diaVencimento = Number(diaVencimentoRecorrente);
         } else {
           payload.dataVencimento = form.dataVencimento;
         }
@@ -362,7 +347,6 @@ export default function Financeiro() {
           <span className="dashboard-eyebrow">MÓDULO FINANCEIRO</span>
           <h1>Financeiro</h1>
           <p>Contas a pagar, fluxo de caixa e DRE/EBITDA.</p>
-          {tab !== 'comparar' && <p className="financeiro-period-label">Período consultado: {mesSelecionado.split('-').reverse().join('/')}</p>}
         </div>
 
         <div className="financeiro-period">
@@ -457,11 +441,6 @@ export default function Financeiro() {
 
             <div className="filters-grid">
               <label>
-                Buscar por descrição
-                <input type="search" value={buscaDescricao} onChange={alterarBuscaDescricao} placeholder="Digite para filtrar" />
-              </label>
-
-              <label>
                 Status
                 <SearchableSelect value={filtro.status} onChange={(event) => alterarFiltroDespesa('status', event.target.value)}>
                   <option value="">Todos</option>
@@ -497,10 +476,10 @@ export default function Financeiro() {
                 carregando={carregando}
                 erro={erroCarregamento}
                 vazio={totalDespesas === 0}
-                tituloVazio={temFiltrosDespesa ? 'Nenhuma despesa encontrada para os filtros atuais' : 'Nenhuma despesa cadastrada'}
-                mensagemVazia={temFiltrosDespesa ? 'Ajuste ou limpe os filtros para ver outras despesas.' : undefined}
-                acaoVaziaTexto={temFiltrosDespesa ? 'Limpar filtros' : undefined}
-                onAcaoVazia={temFiltrosDespesa ? limparFiltrosDespesas : undefined}
+                tituloVazio={filtro.status || filtro.categoria || filtro.dataInicio || filtro.dataFim ? 'Nenhuma despesa encontrada para os filtros atuais' : 'Nenhuma despesa cadastrada'}
+                mensagemVazia={filtro.status || filtro.categoria || filtro.dataInicio || filtro.dataFim ? 'Ajuste ou limpe os filtros para ver outras despesas.' : undefined}
+                acaoVaziaTexto={filtro.status || filtro.categoria || filtro.dataInicio || filtro.dataFim ? 'Limpar filtros' : undefined}
+                onAcaoVazia={filtro.status || filtro.categoria || filtro.dataInicio || filtro.dataFim ? limparFiltrosDespesas : undefined}
                 onRetry={retryFinanceiro}
               >
               <table className="financeiro-table">
@@ -816,13 +795,6 @@ export default function Financeiro() {
           justify-content: space-between;
           align-items: flex-end;
           gap: 16px;
-        }
-
-        .financeiro-period-label {
-          margin: 4px 0 0;
-          color: var(--text-secondary);
-          font-size: 12px;
-          font-weight: 600;
         }
 
         .financeiro-period {

@@ -13,11 +13,11 @@ import { useToast } from '../components/useToast.js';
 import ConfirmarAcao from '../components/ConfirmarAcao.jsx';
 import { compartilharNotaWhatsApp } from '../utils/notaVenda.js';
 import { dataBR, normalizarPagamentos, saldoDevedor, statusPagamentoInfo, totalPago } from '../utils/formasPagamento.jsx';
-import { parseNumericValue, safeNumber } from '../utils/numeric.js';
 import Paginacao from '../components/Paginacao.jsx';
 import usePagination from '../hooks/usePagination.js';
 import EstadoLista from '../components/EstadoLista.jsx';
 import TrocoAuxiliar from '../components/TrocoAuxiliar.jsx';
+import { agruparItensQr, formatarHorarioPedidoQr, identificacaoQrComanda } from '../utils/pedidosQr.js';
 import {
   carregarConfiguracaoImpressao,
   carregarPreferenciaImpressora,
@@ -27,6 +27,7 @@ import {
 } from '../services/impressaoService.js';
 
 const formatMoney = (value) => `R$ ${Number(value || 0).toFixed(2).replace('.', ',')}`;
+const identificacaoQr = identificacaoQrComanda;
 const formatQuantity = (item) => {
   if (item.tipoVenda === 'peso') return `${Number(item.pesoVendidoKg || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} kg vendidos`;
   const quantidade = Number(item.quantidade).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
@@ -198,11 +199,12 @@ export default function Comandas() {
     }
   };
 
-  const load = useCallback(async (preferredId) => {
-    setCarregandoLista(true);
-    setErroLista('');
+  const load = useCallback(async (preferredId, { showLoading = true } = {}) => {
+    if (showLoading) setCarregandoLista(true);
+    if (showLoading) setErroLista('');
     try {
       const [commands, catalog, tables] = await Promise.all([api.get('/comandas?status=aberta'), api.get('/products'), api.get('/mesas')]);
+      setErroLista('');
       setConfiguracaoMesas(tables.data);
       setComandas(commands.data);
       setProducts(catalog.data);
@@ -217,6 +219,10 @@ export default function Comandas() {
     const inicializar = async () => { await load(); };
     inicializar();
   }, [load]);
+  useEffect(() => {
+    const interval = window.setInterval(() => { void load(undefined, { showLoading: false }); }, 15000);
+    return () => window.clearInterval(interval);
+  }, [load]);
 
   const focarCadastroComanda = () => {
     const campoCliente = document.querySelector('.comandas-open-form input[placeholder="Nome do cliente"]');
@@ -225,7 +231,8 @@ export default function Comandas() {
   };
 
   const subtotal = useMemo(() => (selected?.itens || []).reduce((sum, item) => sum + item.precoUnitario * item.quantidade, 0), [selected]);
-  const total = selected?.utilizacaoInterna ? 0 : Math.max(0, subtotal + safeNumber(selected?.taxaEntrega, 0) - safeNumber(discount, 0));
+  const blocosItens = agruparItensQr(selected);
+  const total = selected?.utilizacaoInterna ? 0 : Math.max(0, subtotal + Number(selected?.taxaEntrega || 0) - (Number(discount) || 0));
   const jaRecebido = useMemo(() => totalPago(selected?.historicoPagamentos), [selected]);
   const saldoEmAberto = Math.max(0, total - jaRecebido);
 
@@ -307,16 +314,10 @@ export default function Comandas() {
   const addItem = async (event) => {
     event.preventDefault();
     if (!selected || !productId || adicionandoItemRef.current) return;
-    const quantidade = parseNumericValue(quantity, Number.NaN);
-    const pesoVendido = tipoVenda === 'peso' ? parseNumericValue(pesoVendidoKg, Number.NaN) : undefined;
-    if (!Number.isFinite(quantidade) || quantidade <= 0 || (!permiteFracionar(produtoSelecionado) && !Number.isInteger(quantidade)) || (tipoVenda === 'peso' && (!Number.isFinite(pesoVendido) || pesoVendido <= 0))) {
-      showToast('Informe uma quantidade e um peso válidos.', 'warning');
-      return;
-    }
     adicionandoItemRef.current = true;
     setAdicionandoItem(true);
     try {
-      const { data } = await api.post(`/comandas/${selected._id}/itens`, { produtoId: productId, quantidade, tipoVenda: produtoPorPeso(produtoSelecionado) ? tipoVenda : 'unidade', pesoVendidoKg: tipoVenda === 'peso' ? pesoVendido : undefined });
+      const { data } = await api.post(`/comandas/${selected._id}/itens`, { produtoId: productId, quantidade: Number(quantity), tipoVenda: produtoPorPeso(produtoSelecionado) ? tipoVenda : 'unidade', pesoVendidoKg: tipoVenda === 'peso' ? Number(pesoVendidoKg) : undefined });
       atualizarComandaLocal(data);
       setProductId(''); setQuantity('1'); setTipoVenda('inteiro'); setPesoVendidoKg('');
       showToast('Item adicionado à comanda.', 'success');
@@ -345,7 +346,7 @@ export default function Comandas() {
 
   const atualizarQuantidadeItem = async (itemId, valor) => {
     if (!selected) return;
-    const quantidade = parseNumericValue(valor, Number.NaN);
+    const quantidade = Number(valor);
     const itemAtual = selected.itens.find((item) => item._id === itemId);
     if (!Number.isFinite(quantidade) || quantidade < 0.001) {
       setQuantidadesRascunho((atuais) => { const proximas = { ...atuais }; delete proximas[itemId]; return proximas; });
@@ -441,15 +442,13 @@ export default function Comandas() {
   const confirmarFechamento = async ({ consumoInterno = false } = {}) => {
     const interno = Boolean(consumoInterno || selected?.utilizacaoInterna);
     if (!interno && !paymentMethod) { setPaymentError(true); showToast('Escolha a forma de pagamento', 'warning'); return; }
-    const desconto = interno ? 0 : parseNumericValue(discount, Number.NaN);
-    if (!Number.isFinite(desconto) || desconto < 0 || desconto > subtotal) { showToast('Informe um desconto válido entre zero e o subtotal.', 'warning'); return; }
     if (fechandoRef.current) return;
     fechandoRef.current = true;
     setFechando(true);
     const comandaFechada = selected;
     try {
       const { data } = await operacoesFechamentoRef.current.enviar('post', `/comandas/${selected._id}/fechar`, {
-        desconto,
+        desconto: interno ? 0 : Number(discount),
         metodoPagamento: interno ? undefined : paymentMethod,
         utilizacaoInterna: interno,
         telefone: interno ? undefined : telefoneModal,
@@ -646,9 +645,10 @@ export default function Comandas() {
                 return (
                   <button className="comanda-select-button" key={command._id} onClick={() => { setSelected(command); setSelectedItemIds([]); setMobileView('detail'); }} style={{ display: 'block', width: '100%', textAlign: 'left', marginTop: 8, padding: 12, border: selected?._id === command._id ? '2px solid var(--accent-primary)' : '1px solid var(--border-color)', borderRadius: 10, background: 'var(--bg-secondary)' }}>
                     <b>{command.tipoAtendimento === 'delivery' ? '🛵' : command.tipoAtendimento === 'balcao' ? '📦' : '🪑'} #{command.numero}</b>
-                    {command.statusPagamento === 'parcial' && <span className="comanda-status-pill" style={{ background: info.bg, color: info.txt }}>{info.label}</span>}
-                    <br />
-                    <small>{command.tipoAtendimento === 'delivery' ? 'Delivery' : command.tipoAtendimento === 'balcao' ? `Balcão · ${command.statusBalcao || 'aguardando'}` : command.tipoAtendimento === 'retirada' ? 'Retirada' : `Mesa ${command.mesa || ''}`} · {command.clienteNome} · {command.itens.length} itens</small>
+                      {command.origem === 'qr' && <span className="comanda-status-pill" style={{ marginLeft: 6, background: 'var(--accent-light)', color: 'var(--accent-primary)' }}>QR</span>}
+                      {command.statusPagamento === 'parcial' && <span className="comanda-status-pill" style={{ background: info.bg, color: info.txt }}>{info.label}</span>}
+                      <br />
+                      <small>{command.origem === 'qr' ? identificacaoQr(command) : `${command.tipoAtendimento === 'delivery' ? 'Delivery' : command.tipoAtendimento === 'balcao' ? `Balcão · ${command.statusBalcao || 'aguardando'}` : command.tipoAtendimento === 'retirada' ? 'Retirada' : `Mesa ${command.mesa || ''}`} · ${command.clienteNome}`} · {command.itens.length} itens</small>
                     {saldo > 0 && <small style={{ display: 'block', marginTop: 4, fontWeight: 700 }}>A receber: {formatMoney(saldo)}</small>}
                   </button>
                 );
@@ -664,6 +664,7 @@ export default function Comandas() {
               <button type="button" className="comandas-mobile-back" onClick={() => setMobileView('list')}>← Voltar para comandas</button>
               <button type="button" className="comandas-secondary-button btn btn-ghost" onClick={() => void iniciarAtendimentoNoPdv(selected.tipoAtendimento, selected)}>Abrir no PDV</button>
             </div>
+            {selected.origem === 'qr' && <div className="comanda-status-pill" style={{ width: 'fit-content', marginBottom: 8, background: 'var(--accent-light)', color: 'var(--accent-primary)' }}>{identificacaoQr(selected)}</div>}
             <h2 style={{ marginTop: 0 }}>{selected.tipoAtendimento === 'delivery' ? '🛵 Delivery' : selected.tipoAtendimento === 'balcao' ? '📦 Balcão' : '🪑 Mesa'} #{selected.numero} <small style={{ fontWeight: 400, fontSize: 14, color: 'var(--text-secondary)' }}>— {selected.clienteNome}</small></h2>
             {selected.tipoAtendimento === 'balcao' && <div className="balcao-status-bar"><span>Status: <strong>{selected.statusBalcao || 'aguardando'}</strong></span><div>{['aguardando', 'preparando', 'pronto', 'pago', 'entregue'].map((status) => <button type="button" key={status} className={selected.statusBalcao === status ? 'active' : ''} onClick={() => updateBalcaoStatus(status)}>{status}</button>)}</div></div>}
             <form onSubmit={addItem} className="comandas-add-form">
@@ -688,48 +689,58 @@ export default function Comandas() {
               </div>
             )}
 
-            {(selected.itens || []).map((item) => {
-              const step = item.tipoVenda === 'peso' ? 0.001 : 1;
-              const quantidadeExibida = quantidadesRascunho[item._id] ?? item.quantidade;
-              const itemOcupado = itensEmAtualizacao.has(item._id);
-              return (
-                <div key={item._id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, borderTop: '1px solid var(--border-color)', padding: '10px 0' }}>
-                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flex: 1 }}>
-                    <input
-                      type="checkbox"
-                      checked={selectedItemIds.includes(item._id)}
-                      onChange={() => toggleItemSelection(item._id)}
-                      style={{ marginTop: 5, width: 18, height: 18, accentColor: 'var(--accent-primary)' }}
-                      aria-label={`Selecionar ${item.nome}`}
-                    />
-                    <span>
-                      <b>{item.nome}</b><br />
-                      <small>{formatQuantity(item)} × {formatMoney(item.precoUnitario)}</small>
-                      {item.modificadores?.length > 0 && <><br /><small style={{ color: 'var(--accent-primary)' }}>☕ {item.modificadores.join(' · ')}</small></>}
-                    </span>
+            {blocosItens.map((bloco) => (
+              <div key={bloco.id}>
+                {bloco.pedido && (
+                  <div style={{ padding: '10px 0 4px', borderTop: '1px solid var(--border-color)', color: 'var(--accent-primary)' }}>
+                    <strong>Pedido de {bloco.pedido.clienteNome}</strong>
+                    <small style={{ marginLeft: 8, color: 'var(--text-secondary)' }}>{formatarHorarioPedidoQr(bloco.pedido.criadoEm)}</small>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', border: '1px solid var(--border-color)', borderRadius: 8, overflow: 'hidden', background: 'var(--bg-tertiary)' }}>
-                      <button type="button" disabled={itemOcupado} onMouseDown={(event) => event.preventDefault()} onClick={() => atualizarQuantidadeItem(item._id, Math.max(step, Number(quantidadeExibida || 0) - step))} style={{ width: 28, height: 30, border: 0, background: 'transparent', cursor: itemOcupado ? 'wait' : 'pointer', fontWeight: 700, color: 'var(--text-primary)' }}>−</button>
-                      <input
-                        type="number"
-                        min="0.001"
-                        step={step}
-                        disabled={itemOcupado}
-                        value={quantidadeExibida}
-                        onChange={(e) => setQuantidadesRascunho((atuais) => ({ ...atuais, [item._id]: e.target.value }))}
-                        onBlur={(event) => atualizarQuantidadeItem(item._id, event.currentTarget.value)}
-                        style={{ width: 72, height: 30, border: 0, background: 'transparent', textAlign: 'center', color: 'var(--text-primary)', fontWeight: 700 }}
-                        aria-label={`Quantidade de ${item.nome}`}
-                      />
-                      <button type="button" disabled={itemOcupado} onMouseDown={(event) => event.preventDefault()} onClick={() => atualizarQuantidadeItem(item._id, Number(quantidadeExibida || 0) + step)} style={{ width: 28, height: 30, border: 0, background: 'transparent', cursor: itemOcupado ? 'wait' : 'pointer', fontWeight: 700, color: 'var(--text-primary)' }}>+</button>
+                )}
+                {bloco.itens.map((item) => {
+                  const step = item.tipoVenda === 'peso' ? 0.001 : 1;
+                  const quantidadeExibida = quantidadesRascunho[item._id] ?? item.quantidade;
+                  const itemOcupado = itensEmAtualizacao.has(item._id);
+                  return (
+                    <div key={item._id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, borderTop: '1px solid var(--border-color)', padding: '10px 0' }}>
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flex: 1 }}>
+                        <input
+                          type="checkbox"
+                          checked={selectedItemIds.includes(item._id)}
+                          onChange={() => toggleItemSelection(item._id)}
+                          style={{ marginTop: 5, width: 18, height: 18, accentColor: 'var(--accent-primary)' }}
+                          aria-label={`Selecionar ${item.nome}`}
+                        />
+                        <span>
+                          <b>{item.nome}</b><br />
+                          <small>{formatQuantity(item)} × {formatMoney(item.precoUnitario)}</small>
+                          {item.modificadores?.length > 0 && <><br /><small style={{ color: 'var(--accent-primary)' }}>☕ {item.modificadores.join(' · ')}</small></>}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', border: '1px solid var(--border-color)', borderRadius: 8, overflow: 'hidden', background: 'var(--bg-tertiary)' }}>
+                          <button type="button" disabled={itemOcupado} onMouseDown={(event) => event.preventDefault()} onClick={() => atualizarQuantidadeItem(item._id, Math.max(step, Number(quantidadeExibida || 0) - step))} style={{ width: 28, height: 30, border: 0, background: 'transparent', cursor: itemOcupado ? 'wait' : 'pointer', fontWeight: 700, color: 'var(--text-primary)' }}>−</button>
+                          <input
+                            type="number"
+                            min="0.001"
+                            step={step}
+                            disabled={itemOcupado}
+                            value={quantidadeExibida}
+                            onChange={(e) => setQuantidadesRascunho((atuais) => ({ ...atuais, [item._id]: e.target.value }))}
+                            onBlur={(event) => atualizarQuantidadeItem(item._id, event.currentTarget.value)}
+                            style={{ width: 72, height: 30, border: 0, background: 'transparent', textAlign: 'center', color: 'var(--text-primary)', fontWeight: 700 }}
+                            aria-label={`Quantidade de ${item.nome}`}
+                          />
+                          <button type="button" disabled={itemOcupado} onMouseDown={(event) => event.preventDefault()} onClick={() => atualizarQuantidadeItem(item._id, Number(quantidadeExibida || 0) + step)} style={{ width: 28, height: 30, border: 0, background: 'transparent', cursor: itemOcupado ? 'wait' : 'pointer', fontWeight: 700, color: 'var(--text-primary)' }}>+</button>
+                        </div>
+                        <span style={{ minWidth: 78, textAlign: 'right', fontWeight: 700 }}>{formatMoney(Number(quantidadeExibida || 0) * item.precoUnitario)}</span>
+                        <button type="button" disabled={itemOcupado} onMouseDown={(event) => event.preventDefault()} onClick={() => removeItem(item._id)} aria-label={`Remover ${item.nome}`} style={{ border: 0, background: 'transparent', color: 'var(--text-secondary)', cursor: itemOcupado ? 'wait' : 'pointer', fontSize: 20 }}>🔒 ×</button>
+                      </div>
                     </div>
-                    <span style={{ minWidth: 78, textAlign: 'right', fontWeight: 700 }}>{formatMoney(Number(quantidadeExibida || 0) * item.precoUnitario)}</span>
-                    <button type="button" disabled={itemOcupado} onMouseDown={(event) => event.preventDefault()} onClick={() => removeItem(item._id)} aria-label={`Remover ${item.nome}`} style={{ border: 0, background: 'transparent', color: 'var(--text-secondary)', cursor: itemOcupado ? 'wait' : 'pointer', fontSize: 20 }}>🔒 ×</button>
-                  </div>
-                </div>
-              );
-            })}
+                  );
+                })}
+              </div>
+            ))}
             <div className="comandas-checkout">
               <div>
                 <small style={{ display: 'block', color: 'var(--text-secondary)' }}>Total da comanda</small>
@@ -794,7 +805,7 @@ export default function Comandas() {
               ))}
             </div>
 
-            {safeNumber(selected?.taxaEntrega, 0) > 0 && <p style={{ display: 'flex', justifyContent: 'space-between' }}><span>Taxa de entrega</span><strong>{formatMoney(selected.taxaEntrega)}</strong></p>}
+            {Number(selected?.taxaEntrega) > 0 && <p style={{ display: 'flex', justifyContent: 'space-between' }}><span>Taxa de entrega</span><strong>{formatMoney(selected.taxaEntrega)}</strong></p>}
 
             {/* desconto */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 12 }}>

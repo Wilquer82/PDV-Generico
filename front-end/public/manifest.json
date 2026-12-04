@@ -1,9 +1,9 @@
 {
-  "name": "Sabor de Abraço",
-  "short_name": "Sabor de Abraço",
-  "description": "Cafeteria e sistema de atendimento do Sabor de Abraço",
-  "theme_color": "#3a2015",
-  "background_color": "#f8efe7",
+  "name": "PDV",
+  "short_name": "PDV",
+  "description": "Sistema de atendimento e ponto de venda",
+  "theme_color": "#4f9d6a",
+  "background_color": "#f3f6f1",
   "start_url": "/",
   "display": "standalone",
   "display_override": ["standalone"],
@@ -11,16 +11,16 @@
   "scope": "/",
   "icons": [
     {
-      "src": "/Abraco1.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any maskable"
+      "src": "/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
     },
     {
-      "src": "/Abraco1.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
+      "src": "/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
     }
   ]
 }

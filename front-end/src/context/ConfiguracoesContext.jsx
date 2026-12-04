@@ -12,13 +12,13 @@ export const ConfiguracoesProvider = ({ children }) => {
   useEffect(() => {
     let active = true;
     const fetchConfiguracoes = async () => {
-      setExigirAutorizacaoGerente(true);
-      setBloqueadoPorSuporte(false);
       if (authLoading) {
         setLoading(true);
         return;
       }
-      if (!user?.id) {
+      if (!user?.id || user.role !== 'admin') {
+        setExigirAutorizacaoGerente(true);
+        setBloqueadoPorSuporte(false);
         setLoading(false);
         return;
       }
@@ -31,7 +31,6 @@ export const ConfiguracoesProvider = ({ children }) => {
       } catch (error) {
         if (!active) return;
         console.error('Erro ao buscar configurações:', error);
-        // Lado seguro: exige autorização se não conseguir ler o setting
         setExigirAutorizacaoGerente(true);
         setBloqueadoPorSuporte(false);
       } finally {

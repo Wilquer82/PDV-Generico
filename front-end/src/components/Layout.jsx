@@ -6,6 +6,7 @@ import StatusConexao from './StatusConexao.jsx';
 import api from '../services/api.jsx';
 import { APP_GIT_HASH } from '../services/appVersion.js';
 import NovidadesModal from './NovidadesModal.jsx';
+import { branding } from '../config/branding.js';
 
 const gruposMenu = [
   {
@@ -67,6 +68,7 @@ const gruposMenu = [
     label: '⚙️ CONFIGURAÇÕES',
     items: [
       { label: 'Autorização de gerente', icon: '🔐', to: '/configuracoes', admin: true },
+      { label: 'Aparência', icon: '🎨', to: '/configuracoes/aparencia', admin: true },
       { label: 'Impressoras', icon: '🖨️', to: '/ajustes/impressoras', admin: true },
       { label: 'Pagamentos', icon: '💳', to: '/configuracoes/pagamentos', admin: true },
     ],
@@ -90,11 +92,12 @@ const pageIcons = {
   '/auditoria': { icon: '🧾', title: 'Auditoria' },
   '/ajustes/impressoras': { icon: '🖨️', title: 'Impressoras' },
   '/configuracoes/pagamentos': { icon: '💳', title: 'Pagamentos' },
+  '/configuracoes/aparencia': { icon: '🎨', title: 'Aparência' },
   '/configuracoes': { icon: '🔐', title: 'Autorização de gerente' },
 };
 
 export default function Layout({ children }) {
-  const { user, logout, demoMode } = useContext(AuthContext);
+  const { user, logout } = useContext(AuthContext);
   const { isDark, toggleTheme } = useContext(ThemeContext);
   const navigate = useNavigate();
   const location = useLocation();
@@ -241,533 +244,125 @@ export default function Layout({ children }) {
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg-primary)', fontFamily: 'var(--font-body)', color: 'var(--text-primary)', transition: 'background-color 0.3s ease, color 0.3s ease' }}>
       <NovidadesModal />
-      {/* ==========================================
-            HEADER MOBILE
-      ========================================== */}
       <header id="header-mobile">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
-          <button
-            type="button"
-            className="hamburger"
-            onClick={() => toggleMobileMenu(true)}
-            aria-label="Abrir menu"
-            aria-expanded={mobileMenuOpen}
-          >
+          <button type="button" className="hamburger" onClick={() => toggleMobileMenu(true)} aria-label="Abrir menu" aria-expanded={mobileMenuOpen}>
             &#9776;
           </button>
           <span style={{ fontSize: 22, lineHeight: 1 }}>{iconePagina}</span>
-          <h1 style={{
-            fontSize: 17, fontWeight: 700, margin: 0, color: 'var(--text-primary)',
-            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'
-          }}>{tituloPagina}</h1>
+          <h1 style={{ fontSize: 17, fontWeight: 700, margin: 0, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tituloPagina}</h1>
         </div>
-
-        <div style={{
-          display: 'flex', borderRadius: 10, overflow: 'hidden',
-          border: '1px solid var(--border-color)', height: 38, flexShrink: 0
-        }}>
-          <button onClick={toggleTheme} style={{
-            background: 'transparent', color: 'var(--text-primary)',
-            border: '1px solid var(--border-color)',
-            borderRight: '1px solid var(--border-color)',
-            padding: '0 10px', fontWeight: 700, fontSize: 16,
-            cursor: 'pointer', fontFamily: 'inherit',
-            display: 'flex', alignItems: 'center', gap: 4,
-            transition: 'all 0.2s ease'
-          }} title={isDark ? 'Modo claro' : 'Modo escuro'}>
+        <div style={{ display: 'flex', borderRadius: 10, overflow: 'hidden', border: '1px solid var(--border-color)', height: 38, flexShrink: 0 }}>
+          <button onClick={toggleTheme} style={{ background: 'transparent', color: 'var(--text-primary)', border: '1px solid var(--border-color)', borderRight: '1px solid var(--border-color)', padding: '0 10px', fontWeight: 700, fontSize: 16, cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 4 }} title={isDark ? 'Modo claro' : 'Modo escuro'}>
             {isDark ? '☀️' : '🌙'}
           </button>
-          <div style={{
-            background: 'var(--success-bg)', color: 'var(--success-text)',
-            display: 'flex', alignItems: 'center', gap: 6,
-            padding: '0 10px', fontWeight: 700, fontSize: 13
-          }}>
-            <div style={{
-              width: 22, height: 22, borderRadius: '50%',
-              background: 'rgba(255,255,255,.25)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 11, flexShrink: 0
-            }}>{user?.username?.[0]?.toUpperCase()}</div>
-            <span style={{ maxWidth: 70, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {user?.username}
-            </span>
-            {demoMode && <span aria-label="Modo demonstração" style={{ fontSize: 9, fontWeight: 800, letterSpacing: '.04em' }}>DEMO</span>}
+          <div style={{ background: 'var(--success-bg)', color: 'var(--success-text)', display: 'flex', alignItems: 'center', gap: 6, padding: '0 10px', fontWeight: 700, fontSize: 13 }}>
+            <div style={{ width: 22, height: 22, borderRadius: '50%', background: 'rgba(255,255,255,.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, flexShrink: 0 }}>{user?.username?.[0]?.toUpperCase()}</div>
+            <span style={{ maxWidth: 70, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user?.username}</span>
           </div>
-          {!demoMode && <button onClick={() => setShowConfirm(true)} style={{
-            background: 'var(--error-bg)', color: 'var(--error-text)', border: 'none',
-            borderLeft: '1px solid rgba(255,255,255,.2)',
-            padding: '0 14px', fontWeight: 700, fontSize: 13,
-            cursor: 'pointer', fontFamily: 'inherit',
-            display: 'flex', alignItems: 'center', gap: 4
-          }}>
-            Sair
-          </button>}
+          <button onClick={() => setShowConfirm(true)} style={{ background: 'var(--error-bg)', color: 'var(--error-text)', border: 'none', borderLeft: '1px solid rgba(255,255,255,.2)', padding: '0 14px', fontWeight: 700, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' }}>Sair</button>
         </div>
         <StatusConexao compacto />
       </header>
-      <div className="connection-status-desktop">
-        <StatusConexao compacto />
-      </div>
+      <div className="connection-status-desktop"><StatusConexao compacto /></div>
 
-
-      {/* ==========================================
-            SIDEBAR DESKTOP - 260px
-            ========================================== */}
       <aside id="sidebar-desktop">
         <Link to={user?.role === 'admin' ? '/dashboard' : '/pdv'} aria-label="Página inicial" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 40, textDecoration: 'none' }}>
-          <img src="/Abraco1.png" alt="Sabor de Abraço" style={{ width: 48, height: 48, borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--brand-gold)' }} />
+          <img src={branding.logoUrl} alt={branding.name} style={{ width: 48, height: 48, borderRadius: 12, objectFit: 'contain', border: '1px solid var(--border-color)' }} />
           <div>
-            <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: 17, color: 'var(--brand-brown)' }}>Sabor de Abraço</div>
-            <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Cafeteria e confeitaria</div>
+            <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: 17, color: 'var(--text-primary)' }}>{branding.name}</div>
+            <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{branding.tagline}</div>
           </div>
         </Link>
-        <button onClick={toggleTheme} style={{
-          width: '100%', padding: '10px',
-          background: 'var(--bg-tertiary)', color: 'var(--text-primary)',
-          border: '1px solid var(--border-color)',
-          borderRadius: '10px', cursor: 'pointer',
-          fontWeight: '600', fontSize: '13px',
-          minHeight: '40px', fontFamily: 'inherit',
-          marginBottom: '20px',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          gap: '6px',
-          transition: 'all 0.2s ease'
-        }} title={isDark ? 'Modo claro' : 'Modo escuro'}>
+        <button onClick={toggleTheme} style={{ width: '100%', padding: '10px', background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border-color)', borderRadius: '10px', cursor: 'pointer', fontWeight: '600', fontSize: '13px', minHeight: '40px', fontFamily: 'inherit', marginBottom: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }} title={isDark ? 'Modo claro' : 'Modo escuro'}>
           {isDark ? '☀️ Modo Claro' : '🌙 Modo Escuro'}
         </button>
-
-        <nav className="sidebar-nav">
-          {groups.map((grupo) => renderGrupo(grupo, false))}
-        </nav>
-
-        <div style={{
-          borderTop: '1px solid var(--border-color)', paddingTop: 16, marginTop: 'auto'
-        }}>
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 10,
-            padding: '10px 12px', borderRadius: 10,
-            background: 'var(--accent-light)', marginBottom: 10
-          }}>
-            <div style={{
-              width: 32, height: 32, borderRadius: '50%',
-              background: 'var(--success-bg)', color: 'var(--success-text)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontWeight: 700, fontSize: 14, flexShrink: 0
-            }}>{user?.username?.[0]?.toUpperCase()}</div>
+        <nav className="sidebar-nav">{groups.map((grupo) => renderGrupo(grupo, false))}</nav>
+        <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: 16, marginTop: 'auto' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--accent-light)', marginBottom: 10 }}>
+            <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'var(--success-bg)', color: 'var(--success-text)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 14, flexShrink: 0 }}>{user?.username?.[0]?.toUpperCase()}</div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user?.username}</div>
-              <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{demoMode ? 'admin · demonstração' : user?.role}</div>
+              <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{user?.role}</div>
             </div>
           </div>
-          {!demoMode && <button onClick={() => setShowConfirm(true)} className="btn-logout">Sair</button>}
+          <button onClick={() => setShowConfirm(true)} className="btn-logout">Sair</button>
         </div>
       </aside>
 
-
-      {/* ==========================================
-            OVERLAY MOBILE - MENU HAMBURGUER
-            ========================================== */}
       {mobileMenuOpen && (
         <div className="mobile-menu-backdrop" onClick={() => toggleMobileMenu(false)}>
           <div className="mobile-menu-panel" onClick={(e) => e.stopPropagation()}>
             <div className="mobile-menu-header">
               <Link to={user?.role === 'admin' ? '/dashboard' : '/pdv'} onClick={() => toggleMobileMenu(false)} aria-label="Página inicial" style={{ display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none' }}>
-                <img src="/Abraco1.png" alt="Sabor de Abraço" style={{ width: 40, height: 40, borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--brand-gold)' }} />
+                <img src={branding.logoUrl} alt={branding.name} style={{ width: 40, height: 40, borderRadius: 10, objectFit: 'contain', border: '1px solid var(--border-color)' }} />
                 <div>
-                  <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: 15, color: 'var(--brand-brown)' }}>Sabor de Abraço</div>
-                  <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Cafeteria e confeitaria</div>
+                  <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: 15, color: 'var(--text-primary)' }}>{branding.name}</div>
+                  <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{branding.tagline}</div>
                 </div>
               </Link>
-              <button
-                type="button"
-                className="mobile-menu-close"
-                onClick={() => toggleMobileMenu(false)}
-                aria-label="Fechar menu"
-              >
-                x
-              </button>
+              <button type="button" className="mobile-menu-close" onClick={() => toggleMobileMenu(false)} aria-label="Fechar menu">x</button>
             </div>
-
-            <nav className="mobile-menu-nav">
-              {groups.map((grupo) => renderGrupo(grupo, true))}
-            </nav>
-
+            <nav className="mobile-menu-nav">{groups.map((grupo) => renderGrupo(grupo, true))}</nav>
             <div className="mobile-menu-footer">
-              <div style={{
-                display: 'flex', alignItems: 'center', gap: 10,
-                padding: '10px 12px', borderRadius: 10,
-                background: 'var(--accent-light)', marginBottom: 10
-              }}>
-                <div style={{
-                  width: 32, height: 32, borderRadius: '50%',
-                  background: 'var(--success-bg)', color: 'var(--success-text)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontWeight: 700, fontSize: 14, flexShrink: 0
-                }}>{user?.username?.[0]?.toUpperCase()}</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--accent-light)', marginBottom: 10 }}>
+                <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'var(--success-bg)', color: 'var(--success-text)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 14, flexShrink: 0 }}>{user?.username?.[0]?.toUpperCase()}</div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user?.username}</div>
-                  <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{demoMode ? 'admin · demonstração' : user?.role}</div>
+                  <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{user?.role}</div>
                 </div>
               </div>
-              {!demoMode && <button onClick={() => { setShowConfirm(true); toggleMobileMenu(false); }} className="btn-logout">Sair</button>}
+              <button onClick={() => { setShowConfirm(true); toggleMobileMenu(false); }} className="btn-logout">Sair</button>
             </div>
           </div>
         </div>
       )}
 
+      <main id="main-content">{children || <Outlet />}</main>
 
-      {/* ==========================================
-            CONTEUDO PRINCIPAL
-            ========================================== */}
-      <main id="main-content">
-        {children || <Outlet />}
-      </main>
-
-
-      {/* ==========================================
-            MODAL DE SAIDA
-            ========================================== */}
       {showConfirm && (
-        <div onClick={() => setShowConfirm(false)} style={{
-          position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          zIndex: 99999, padding: 20
-        }}>
-          <div onClick={e => e.stopPropagation()} style={{
-            background: 'var(--bg-secondary)', borderRadius: 16, padding: 24,
-            width: '100%', maxWidth: 340, textAlign: 'center',
-            boxShadow: 'var(--shadow-lg)',
-            color: 'var(--text-primary)'
-          }}>
-            <img src="/Abraco1.png" alt="Sabor de Abraço" style={{
-              display: 'block', width: 64, height: 64, borderRadius: '50%',
-              objectFit: 'cover', margin: '0 auto 16px',
-              border: '2px solid var(--brand-gold)'
-            }} />
+        <div onClick={() => setShowConfirm(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999 }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ background: 'var(--bg-secondary)', borderRadius: 16, padding: 28, width: '100%', maxWidth: 360, textAlign: 'center', border: '1px solid var(--border-color)', boxShadow: 'var(--shadow-lg)' }}>
+            <img src={branding.logoUrl} alt={branding.name} style={{ display: 'block', width: 64, height: 64, borderRadius: 14, objectFit: 'contain', margin: '0 auto 16px', border: '1px solid var(--border-color)' }} />
             <h3 style={{ margin: '0 0 8px', fontSize: 18, color: 'var(--text-primary)' }}>Deseja realmente sair?</h3>
-            <p style={{ margin: '0 0 20px', fontSize: 14, color: 'var(--text-secondary)' }}>
-              Voce precisara fazer login novamente para acessar o sistema.
-            </p>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button onClick={() => setShowConfirm(false)} style={{
-                flex: 1, padding: '12px 16px', background: 'var(--bg-tertiary)', color: 'var(--text-primary)',
-                border: '1px solid var(--border-color)', borderRadius: 10, fontSize: 14, fontWeight: 700,
-                cursor: 'pointer', fontFamily: 'inherit', minHeight: 48,
-                transition: 'all 0.2s ease'
-              }}>Cancelar</button>
-              <button onClick={sair} style={{
-                flex: 1, padding: '12px 16px', background: 'var(--error-bg)', color: 'var(--error-text)',
-                border: 'none', borderRadius: 10, fontSize: 14, fontWeight: 700,
-                cursor: 'pointer', fontFamily: 'inherit', minHeight: 48,
-                transition: 'all 0.2s ease'
-              }}>Sim, Sair</button>
+            <p style={{ margin: '0 0 20px', fontSize: 14, color: 'var(--text-secondary)' }}>Você precisará entrar novamente para continuar.</p>
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
+              <button type="button" onClick={() => setShowConfirm(false)} style={{ padding: '10px 18px', borderRadius: 10, border: '1px solid var(--border-color)', background: 'var(--bg-tertiary)', color: 'var(--text-primary)', fontWeight: 600, cursor: 'pointer' }}>Cancelar</button>
+              <button type="button" onClick={sair} style={{ padding: '10px 18px', borderRadius: 10, border: 'none', background: 'var(--error-bg)', color: 'var(--error-text)', fontWeight: 700, cursor: 'pointer' }}>Sair</button>
             </div>
           </div>
         </div>
       )}
-
-
-      {/* ==========================================
-            CSS GLOBAL
-            ========================================== */}
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap');
-
-        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-        body { margin: 0; }
-
-        /* DESKTOP - BARRA LATERAL 260px */
-        @media (min-width: 769px) {
-          #header-mobile { display: none !important; }
-          .connection-status-desktop {
-            display: block;
-            position: fixed;
-            top: 12px;
-            right: 16px;
-            z-index: 200;
-            width: fit-content;
-            max-width: min(300px, calc(100vw - 292px));
-          }
-          #sidebar-desktop {
-            display: flex !important;
-            position: fixed; top: 0; left: 0;
-            width: 260px;
-            height: 100vh;
-            background: var(--bg-secondary);
-            border-right: 1px solid var(--border-color);
-            padding: 24px;
-            flex-direction: column;
-            z-index: 50;
-          }
-          #main-content {
-            margin-left: 260px !important;
-            padding: 28px !important;
-          }
-        }
-
-        /* MOBILE */
-        @media (max-width: 768px) {
-          .connection-status-desktop { display: none; }
-          #header-mobile {
-            display: flex !important;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            position: sticky;
-            top: 0;
-            background: var(--bg-secondary);
-            border-bottom: 1px solid var(--border-color);
-            padding: calc(12px + var(--safe-top)) 16px 12px 16px;
-            z-index: 100;
-          }
-          #sidebar-desktop {
-            display: none !important;
-            position: absolute !important;
-            left: -9999px !important;
-            width: 0 !important;
-            height: 0 !important;
-            overflow: hidden !important;
-          }
-          #main-content {
-            margin-left: 0 !important;
-            padding: calc(16px + var(--safe-top)) 16px calc(80px + var(--safe-bottom)) 16px !important;
-            min-height: calc(100vh - 60px);
-          }
-        }
-
-        @media (display-mode: standalone) {
-          #header-mobile {
-            padding-top: calc(18px + var(--safe-top)) !important;
-          }
-          #main-content {
-            padding-top: calc(20px + var(--safe-top)) !important;
-          }
-        }
-
-        /* HAMBURGER BUTTON (mobile) */
-        .hamburger {
-          display: none;
-          background: transparent;
-          color: var(--text-primary);
-          border: 1px solid var(--border-color);
-          border-radius: 10px;
-          width: 44px;
-          height: 44px;
-          font-size: 22px;
-          cursor: pointer;
-          align-items: center;
-          justify-content: center;
-          transition: all 0.2s ease;
-          flexShrink: 0;
-        }
-        @media (max-width: 768px) {
-          .hamburger { display: flex !important; }
-        }
-
-        /* MOBILE MENU OVERLAY */
-        .mobile-menu-backdrop {
-          position: fixed;
-          inset: 0;
-          background: rgba(0, 0, 0, 0.5);
-          z-index: 500;
-          display: flex;
-          padding-left: 0;
-        }
-        .mobile-menu-panel {
-          position: fixed;
-          top: 0;
-          left: 0;
-          width: 280px;
-          max-width: 85vw;
-          height: 100vh;
-          background: var(--bg-secondary);
-          border-right: 1px solid var(--border-color);
-          display: flex;
-          flex-direction: column;
-          overflow: hidden;
-          z-index: 550;
-        }
-        .mobile-menu-header {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          padding: 16px;
-          border-bottom: 1px solid var(--border-color);
-        }
-        .mobile-menu-close {
-          width: 36px;
-          height: 36px;
-          border: 1px solid var(--border-color);
-          border-radius: 8px;
-          background: transparent;
-          color: var(--text-primary);
-          font-size: 18px;
-          cursor: pointer;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-        }
-        .mobile-menu-nav {
-          flex: 1;
-          overflow-y: auto;
-          padding: 12px 0;
-        }
-        .mobile-menu-footer {
-          border-top: 1px solid var(--border-color);
-          padding: 16px;
-        }
-
-        /* SIDEBAR NAV LIST */
-        .sidebar-nav, .mobile-menu-nav {
-          display: flex;
-          flex-direction: column;
-          gap: 4px;
-        }
-
-        /* NAV LINKS - touch friendly */
-        .nav-link {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          padding: 12px 14px;
-          border-radius: 10px;
-          margin-bottom: 2px;
-          text-decoration: none;
-          color: var(--text-secondary);
-          font-weight: 500;
-          font-size: 14px;
-          border-left: 3px solid transparent;
-          min-height: 48px;
-          transition: all 0.2s;
-        }
-        .nav-link:hover,
-        .nav-link:focus-visible {
-          background: var(--accent-light);
-          color: var(--accent-primary);
-          outline: none;
-        }
-        .nav-link-icon {
-          font-size: 20px;
-          flex-shrink: 0;
-          line-height: 1;
-        }
-        .nav-link-text {
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-        .nav-link-badge {
-          margin-left: auto;
-          min-width: 22px;
-          height: 22px;
-          padding: 0 6px;
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          border-radius: 999px;
-          background: var(--error-bg);
-          color: var(--error-text);
-          font-size: 11px;
-          font-weight: 800;
-          line-height: 1;
-        }
-        .nav-link.active {
-          background: var(--accent-light);
-          color: var(--accent-primary);
-          font-weight: 700;
-          border-left-color: var(--accent-primary);
-        }
-
-        /* COLLAPSIBLE GROUPS */
-        .nav-group-container { margin: 8px 0; }
-        .nav-group-label-static {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          width: 100%;
-          padding: 10px 14px;
-          color: var(--text-secondary);
-          font-size: 11px;
-          font-weight: 800;
-          letter-spacing: 0.08em;
-          text-transform: uppercase;
-          cursor: default;
-        }
-        .nav-group-header {
-          width: 100%;
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          padding: 10px 14px;
-          background: transparent;
-          border: none;
-          color: var(--text-secondary);
-          font-size: 11px;
-          font-weight: 800;
-          letter-spacing: 0.08em;
-          text-transform: uppercase;
-          cursor: pointer;
-          min-height: 40px;
-          transition: all 0.2s;
-        }
-        .nav-group-header:hover {
-          background: var(--accent-light);
-          color: var(--accent-primary);
-        }
-        .nav-group-header:focus-visible {
-          outline: 2px solid var(--accent-primary);
-          outline-offset: -2px;
-        }
-        .nav-group-header.open {
-          color: var(--accent-primary);
-        }
-        .nav-group-arrow {
-          font-size: 13px;
-          transition: transform 0.2s;
-        }
-        .nav-group-header.open .nav-group-arrow {
-          transform: none;
-        }
-        .nav-group-content {
-          overflow: hidden;
-          max-height: 0;
-          transition: max-height 0.3s ease;
-        }
-        .nav-group-content.open {
-          max-height: 500px;
-        }
-        .nav-group-content .nav-link {
-          padding: 10px 14px 10px 28px;
-          font-size: 13px;
-          min-height: 44px;
-        }
-
-        /* LOGOUT BUTTON */
-        .btn-logout {
-          width: 100%;
-          padding: 12px;
-          background: transparent;
-          color: var(--error-bg);
-          border: 1px solid rgba(239, 68, 68, 0.2);
-          border-radius: 10px;
-          cursor: pointer;
-          font-weight: 600;
-          font-size: 13px;
-          min-height: 48px;
-          font-family: inherit;
-          transition: all 0.2s ease;
-        }
-        .btn-logout:hover {
-          background: rgba(239, 68, 68, 0.05);
-        }
-
-       `}</style>
 
       <footer style={{ padding: '8px 16px', fontSize: 11, color: 'var(--text-tertiary)', textAlign: 'center' }}>
-        <span>Sabor de Abraço · v{APP_GIT_HASH}</span>
-        <a href="/CHANGELOG.md" style={{ marginLeft: 8, color: 'inherit' }}>Novidades</a>
+        <span>{branding.name} · v{APP_GIT_HASH}</span>
       </footer>
+
+      <style>{`
+        #sidebar-desktop { position: fixed; top: 0; left: 0; width: 260px; height: 100vh; background: var(--bg-secondary); border-right: 1px solid var(--border-color); padding: 24px 16px; display: flex; flex-direction: column; z-index: 40; overflow-y: auto; }
+        #header-mobile { display: none; }
+        #main-content { margin-left: 260px; min-height: 100vh; padding: 24px; }
+        .connection-status-desktop { position: fixed; top: 12px; right: 16px; z-index: 50; }
+        .nav-group-header { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 0; background: transparent; color: var(--text-secondary); font: 700 11px var(--font-body); letter-spacing: 0.04em; cursor: pointer; border-radius: 8px; }
+        .nav-group-header:hover { background: var(--bg-tertiary); color: var(--text-primary); }
+        .nav-group-content { display: grid; gap: 2px; padding: 0 0 8px 8px; }
+        .nav-link { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; color: var(--text-primary); text-decoration: none; font-size: 13px; font-weight: 600; }
+        .nav-link:hover { background: var(--bg-tertiary); }
+        .nav-link.active { background: var(--accent-light); color: var(--accent-primary); }
+        .nav-link-badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--error-bg); color: var(--error-text); font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
+        .btn-logout { width: 100%; padding: 10px; border: 0; border-radius: 10px; background: var(--error-bg); color: var(--error-text); font-weight: 700; cursor: pointer; }
+        .hamburger { background: transparent; border: 0; font-size: 22px; cursor: pointer; color: var(--text-primary); }
+        .mobile-menu-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 60; }
+        .mobile-menu-panel { width: min(320px, 88vw); height: 100%; background: var(--bg-secondary); padding: 16px; display: flex; flex-direction: column; overflow: auto; }
+        .mobile-menu-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+        .mobile-menu-close { border: 0; background: var(--bg-tertiary); border-radius: 8px; width: 36px; height: 36px; cursor: pointer; }
+        @media (max-width: 900px) {
+          #sidebar-desktop { display: none; }
+          #header-mobile { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--bg-secondary); border-bottom: 1px solid var(--border-color); position: sticky; top: 0; z-index: 30; }
+          #main-content { margin-left: 0; padding: 16px; }
+          .connection-status-desktop { display: none; }
+        }
+      `}</style>
     </div>
   );
 }

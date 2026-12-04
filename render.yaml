@@ -1,51 +1,60 @@
-# Demo público. O MongoDB roda somente em memória: não configurar MONGO_URI.
+# Blueprint de teste / demo white-label.
+# No painel Render: confirme a branch Generico (ou a branch de apresentação).
+# Não use este arquivo para sobrescrever produção sem revisar nomes e URLs.
 services:
   - type: web
     runtime: node
-    name: restaurante-pdv-api
+    name: pdv-api-generico
+    branch: Generico
+    region: oregon
+    plan: free
     rootDir: back-end
     buildCommand: npm ci --omit=dev
     startCommand: npm start
-    healthCheckPath: /health
-    plan: free
+    healthCheckPath: /api
     envVars:
       - key: NODE_VERSION
         value: '22'
       - key: NODE_ENV
         value: production
-      - key: PDV_DEMO_MODE
-        value: 'true'
-      - key: PDV_DEMO_PUBLIC
-        value: 'true'
-      - key: PDV_DEMO_EPHEMERAL_DB
-        value: 'true'
+      - key: TRUST_PROXY_HOPS
+        value: '1'
+      - key: MONGO_URI
+        sync: false
       - key: MONGO_DB_NAME
-        value: RestaurantePdvDemo
-      - key: PDV_DEMO_DATABASE_NAME
-        value: RestaurantePdvDemo
-      - key: MONGOMS_VERSION
-        value: 8.0.17
+        value: PdvGenerico
       - key: ADMIN_USERNAME
         value: admin
       - key: ADMIN_PASSWORD
-        generateValue: true
-      - key: JWT_SECRET
-        generateValue: true
+        sync: false
       - key: FRONTEND_URL
-        value: https://restaurante-pdv.onrender.com
+        sync: false
+      - key: EXIGIR_AUTORIZACAO_GERENTE
+        value: 'true'
+      - key: JWT_SECRET
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
 
   - type: web
     runtime: static
-    name: restaurante-pdv
+    name: pdv-web-generico
+    branch: Generico
     rootDir: front-end
-    buildCommand: npm ci && npm run build
+    buildCommand: npm ci && VITE_API_URL="${API_PUBLIC_URL%/}/api" npm run build
     staticPublishPath: dist
     routes:
       - type: rewrite
         source: /*
         destination: /index.html
     envVars:
-      - key: VITE_API_URL
-        value: https://restaurante-pdv-api.onrender.com/api
-      - key: VITE_DEMO_MODE
-        value: 'true'
+      - key: NODE_VERSION
+        value: '22'
+      - key: API_PUBLIC_URL
+        sync: false
+      - key: VITE_APP_NAME
+        value: PDV
+      - key: VITE_APP_THEME_COLOR
+        value: '#4f9d6a'
+      - key: VITE_SENTRY_DSN
+        sync: false
