@@ -46,8 +46,8 @@ export const recoverStaleApp = async (browserWindow, appVersion = APP_VERSION) =
 };
 
 export const installPreloadErrorRecovery = (browserWindow, appVersion = APP_VERSION) => {
-  const recoveryKey = `pdv:preload-recovery:${appVersion}`;
   const handlePreloadError = (event) => {
+    const recoveryKey = `pdv:preload-recovery:${appVersion}:${browserWindow.location.pathname}`;
     try {
       if (browserWindow.sessionStorage.getItem(recoveryKey) === '1') return;
       browserWindow.sessionStorage.setItem(recoveryKey, '1');

@@ -109,6 +109,24 @@ function DefaultLanding() {
   return <Navigate to={user?.role === 'admin' ? '/dashboard' : '/pdv'} replace />;
 }
 
+function LoginRoute() {
+  const { demoMode, loading, user } = useContext(AuthContext);
+
+  if (!demoMode) return <Login />;
+  if (loading) return <p role="status" style={{ padding: 24 }}>Iniciando demonstração…</p>;
+  if (!user) {
+    return (
+      <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24 }}>
+        <p role="alert" style={{ maxWidth: 480, textAlign: 'center' }}>
+          Não foi possível iniciar a demonstração. Verifique a conexão com a API e tente novamente.
+        </p>
+      </main>
+    );
+  }
+
+  return <DefaultLanding />;
+}
+
 export default function App() {
   useEffect(() => installNumberInputWheelGuard(document), []);
 
@@ -129,7 +147,7 @@ export default function App() {
                     <Route path="/plataforma" element={<Navigate to="/entregas" replace />} />
                     <Route path="/entregador" element={<DeliveryEntregador />} />
                     <Route path="/pedido/:token" element={<RastreioEntrega />} />
-                    <Route path="/login" element={<Login />} />
+                    <Route path="/login" element={<LoginRoute />} />
                     <Route element={<PrivateRoute />}>
                       <Route element={<FormasPagamentoProvider><ComandaProvider><Layout /></ComandaProvider></FormasPagamentoProvider>}>
                         <Route path="/pdv" element={<PDV />} />

@@ -146,6 +146,7 @@ test('clears stale app caches and reloads once after a failed Vite preload', asy
   };
   browser.location = {
     href: 'https://pdv.example/login?from=expired',
+    pathname: '/login',
     replace: (url) => { replacedUrl = url; },
   };
 
@@ -171,6 +172,16 @@ test('clears stale app caches and reloads once after a failed Vite preload', asy
 
   assert.equal(repeatedError.defaultPrevented, false);
   assert.equal(unregisterCount, 1);
+
+  browser.location.href = 'https://pdv.example/entregas';
+  browser.location.pathname = '/entregas';
+  const deliveryError = new Event('vite:preloadError', { cancelable: true });
+  browser.dispatchEvent(deliveryError);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.equal(deliveryError.defaultPrevented, true);
+  assert.equal(unregisterCount, 2);
+
   removeOldVersionHandler();
 
   installPreloadErrorRecovery(browser, 'commit-new');
@@ -179,7 +190,7 @@ test('clears stale app caches and reloads once after a failed Vite preload', asy
   await new Promise((resolve) => setTimeout(resolve, 0));
 
   assert.equal(newVersionError.defaultPrevented, true);
-  assert.equal(unregisterCount, 2);
+  assert.equal(unregisterCount, 3);
 });
 
 test('does not reload when session storage cannot guard against a reload loop', () => {
