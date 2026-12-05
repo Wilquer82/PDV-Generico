@@ -73,6 +73,7 @@ export const installPreloadErrorRecovery = (browserWindow, appVersion = APP_VERS
 };
 
 export const fetchPublishedAppVersion = async (fetchImpl = globalThis.fetch) => {
+  if (import.meta.env?.VITE_DEMO_MODE === 'true') return APP_VERSION;
   if (typeof fetchImpl !== 'function') throw new Error('A verificação de versão não está disponível neste navegador.');
 
   const controller = new AbortController();

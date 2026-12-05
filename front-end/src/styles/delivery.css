@@ -32,3 +32,9 @@
 .delivery-board .delivery-order[aria-current=true]{outline:3px solid var(--accent-border);outline-offset:2px}
 .delivery-board :focus-visible{outline:3px solid var(--accent-secondary);outline-offset:3px}
 @media(max-width:600px){.delivery-board .page-heading{align-items:flex-start;flex-direction:column}.delivery-board .page-heading>button{width:100%}.delivery-board .delivery-order-heading{flex-direction:column}}
+
+.delivery-demo-portal{background:var(--bg-primary);color:var(--text-primary)}
+.delivery-demo-portal .delivery-header{background:var(--bg-secondary);border-color:var(--border-color)}
+.delivery-demo-portal .delivery-header>span{color:var(--text-secondary)}
+.delivery-demo-portal .delivery-brand{color:var(--text-primary)}
+.delivery-demo-portal .delivery-brand span{color:var(--accent-primary)}

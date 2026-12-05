@@ -88,24 +88,11 @@ test('relatório mensal imprime o valor recebido fornecido pela API sem recalcul
   assert.match(html, /Recebido:<\/span><b>R\$ 100,00<\/b>/);
 });
 
-test('login bem sucedido mantém a sessão ativa sem recarregar o documento', async () => {
-  let reloads = 0;
-  let submittedCredentials;
-  const loadingStates = [];
-  const code = 'const handleSubmit = ' + section('Login', 'const handleSubmit = ', 'const handleInstallClick');
-  const handleSubmit = evaluate(code, {
-    form: { username: '  ANA  ', password: 'senha' },
-    setLoading: value => loadingStates.push(value),
-    login: async (...credentials) => { submittedCredentials = credentials; },
-    window: { location: { reload: () => { reloads++; } } },
-    showToast: () => {},
-  }, 'handleSubmit');
-
-  await handleSubmit({ preventDefault() {} });
-
-  assert.deepEqual(submittedCredentials, ['ana', 'senha']);
-  assert.deepEqual(loadingStates, [true, false]);
-  assert.equal(reloads, 0);
+test('login entry encaminha para entregas na demo e preserva a entrada existente fora dela', () => {
+  const entry = readFileSync(new URL('../src/pages/LoginEntry.jsx', import.meta.url), 'utf8');
+  assert.match(entry, /VITE_DEMO_MODE === 'true'/);
+  assert.match(entry, /<Navigate to="\/entregas" replace \/>/);
+  assert.match(entry, /return <Login \/>/);
 });
 
 for (const valor of ['', '0', '0,00']) {

@@ -9,7 +9,7 @@ import { applyBrandingToDocument, fetchServerBranding } from './config/branding.
 
 restorePreloadRecoveryPath(window);
 applyBrandingToDocument();
-void fetchServerBranding();
+if (import.meta.env?.VITE_DEMO_MODE !== 'true') void fetchServerBranding();
 
 installPreloadErrorRecovery(window);
 registerSW({

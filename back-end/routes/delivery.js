@@ -10,9 +10,9 @@ const AuthSession = require('../models/AuthSession');
 const { getJwtSecret } = require('../utils/authConfig');
 const { validatePassword, validEmail } = require('../utils/passwordPolicy');
 const { tenantAuth, courierAuth, platformAuth, integrationAuth } = require('../middleware/deliveryAuth');
+const auth = require('../middleware/auth');
 const service = require('../utils/deliveryService');
 const sessions = require('../utils/authSessions');
-const auth = require('../middleware/auth');
 const { loginProtection } = require('../utils/sessionOrigins');
 
 const router = express.Router();

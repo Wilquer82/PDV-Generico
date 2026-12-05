@@ -1,6 +1,6 @@
-import Layout from '../components/Layout.jsx';
+import DeliveryPortal from '../components/DeliveryPortal.jsx';
 import Entregas from './Entregas.jsx';
 
 export default function DeliveryEntry() {
-  return <Layout><Entregas /></Layout>;
+  return <DeliveryPortal className="delivery-demo-portal"><Entregas /></DeliveryPortal>;
 }

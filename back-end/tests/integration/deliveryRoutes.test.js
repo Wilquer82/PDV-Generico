@@ -29,6 +29,11 @@ beforeEach(async () => {
   platformToken = assinar(await User.create({ username: 'plataforma@teste.test', email: 'plataforma@teste.test', password: 'senha-segura-123', role: 'admin_plataforma' }));
 });
 
+test('rotas de entregas e plataforma não aceitam solicitações anônimas', async () => {
+  expect((await request(app).get('/api/entregas/pedidos')).status).toBe(403);
+  expect((await request(app).get('/api/plataforma/tenants')).status).toBe(403);
+});
+
 test('login por email reutiliza User e não aceita login de PDV no portal', async () => {
   const login = await request(app).post('/api/delivery/login').send({ email: 'dono@cafe.test', senha: 'senha-segura-123' });
   expect(login.status).toBe(200);

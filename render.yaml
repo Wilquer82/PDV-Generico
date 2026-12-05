@@ -56,5 +56,7 @@ services:
         value: PDV
       - key: VITE_APP_THEME_COLOR
         value: '#4f9d6a'
+      - key: VITE_DEMO_MODE
+        value: 'true'
       - key: VITE_SENTRY_DSN
         sync: false

@@ -3,11 +3,13 @@ import api from '../services/api.jsx';
 import { AuthContext } from './AuthContextDefinition.jsx';
 import { canRestoreSession, logoutAccessSession, readCachedProfile, refreshAccessSession, setAccessSession, runSessionLogin } from '../services/accessSession.js';
 
+const demoMode = import.meta.env?.VITE_DEMO_MODE === 'true';
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(() => readCachedProfile());
-  const [loading, setLoading] = useState(() => navigator.onLine !== false && canRestoreSession());
+  const [user, setUser] = useState(() => demoMode ? null : readCachedProfile());
+  const [loading, setLoading] = useState(() => !demoMode && navigator.onLine !== false && canRestoreSession());
   useEffect(() => {
+    if (demoMode) return undefined;
     let active = true;
     const change = event => { if (event.detail.scope === 'pdv' && active) setUser(event.detail.user); };
     const restore = async () => {
@@ -23,6 +25,7 @@ export const AuthProvider = ({ children }) => {
   }, []);
   
   const login = async (username, password) => {
+    if (demoMode) throw new Error('O login está desativado no modo demonstração.');
     const { data } = await runSessionLogin('pdv', () => api.post('/auth/login', { username, password }));
     const profile = setAccessSession('pdv', data);
     setUser(profile);
