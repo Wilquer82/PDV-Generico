@@ -119,3 +119,17 @@ export const waitForServiceWorkerUpdate = async (registration, serviceWorker, ti
     serviceWorker.removeEventListener('controllerchange', onControllerChange);
   }
 };
+
+export const recoverStaleApp = async (browserWindow) => {
+  const serviceWorker = browserWindow.navigator?.serviceWorker;
+  const cacheStorage = browserWindow.caches;
+  const [registrations, cacheNames] = await Promise.all([
+    serviceWorker?.getRegistrations?.() ?? [],
+    cacheStorage?.keys?.() ?? [],
+  ]);
+  await Promise.all([
+    ...registrations.map((registration) => registration.unregister()),
+    ...cacheNames.map((cacheName) => cacheStorage.delete(cacheName)),
+  ]);
+  browserWindow.location.reload();
+};

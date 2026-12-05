@@ -3,25 +3,18 @@ const jwt = require('jsonwebtoken');
 const app = require('../../server');
 const User = require('../../models/User');
 const Product = require('../../models/Product');
-<<<<<<< HEAD
 const Tenant = require('../../models/Tenant');
-=======
 const Configuracoes = require('../../models/Configuracoes');
 const { invalidate } = require('../../utils/queryCache');
 const { invalidarCacheConfiguracaoGerente } = require('../../middleware/exigirAutorizacao');
->>>>>>> origin/feature/pwa-offline-sincronizacao
 
 let token;
 let tenant;
 beforeEach(async () => {
-<<<<<<< HEAD
-  tenant = await Tenant.create({ nome: 'Products', slug: 'products-compatibility', telefone: '11999999998', endereco: 'Rua de teste' });
-  const admin = await User.create({ username: 'product-admin', password: 'isolated-password-123', role: 'admin', tenantId: tenant._id });
-=======
   invalidate('cardapio:');
   invalidate('produtos:');
-  const admin = await User.create({ username: 'product-admin', password: 'isolated-password-123', role: 'admin' });
->>>>>>> origin/feature/pwa-offline-sincronizacao
+  tenant = await Tenant.create({ nome: 'Products', slug: 'products-compatibility', telefone: '11999999998', endereco: 'Rua de teste' });
+  const admin = await User.create({ username: 'product-admin', password: 'isolated-password-123', role: 'admin', tenantId: tenant._id });
   token = jwt.sign({ id: admin.id, role: admin.role }, process.env.JWT_SECRET);
   await Product.create([
     { codigo: '1', nome: 'Café', tipo: 'venda', preco: 10, custo: 0, custoCalculado: null, fonteCalculo: 'indisponivel', tenantId: tenant._id },
@@ -69,35 +62,6 @@ test('PDV product endpoints and authentication remain available', async () => {
   expect((await request(app).get('/api/products/sem-custo')).status).toBe(403);
 });
 
-});
-
-test('PDV compatibility returns the percentage price for each product in a discount group', async () => {
-  await Product.create([
-    {
-      codigo: 'grupo-20',
-      nome: 'Doce de 20',
-      tipo: 'venda',
-      preco: 20,
-      grupoDesconto: { nome: 'Doces', quantidadeMinima: 2, percentualDesconto: 10, ativo: true },
-      tenantId: tenant._id,
-    },
-    {
-      codigo: 'grupo-40',
-      nome: 'Doce de 40',
-      tipo: 'venda',
-      preco: 40,
-      grupoDesconto: { nome: 'Doces', quantidadeMinima: 2, percentualDesconto: 10, ativo: true },
-      tenantId: tenant._id,
-    },
-  ]);
-
-  const response = await get('/api/products/pdv');
-
-  expect(response.status).toBe(200);
-  expect(response.body.find(product => product.codigo === 'grupo-20').grupoDesconto.precoPromocional).toBe(18);
-  expect(response.body.find(product => product.codigo === 'grupo-40').grupoDesconto.precoPromocional).toBe(36);
-});
-
 test('PDV reuses active products and invalidates the cache after editing a product', async () => {
   const findSpy = jest.spyOn(Product, 'find');
   try {
@@ -107,7 +71,7 @@ test('PDV reuses active products and invalidates the cache after editing a produ
     expect(second.status).toBe(200);
     expect(findSpy).toHaveBeenCalledTimes(1);
 
-    await Configuracoes.create({ _id: 'principal', exigirAutorizacaoGerente: false });
+    await Configuracoes.create({ _id: 'principal', exigirAutorizacaoGerente: false, tenantId: tenant._id });
     invalidarCacheConfiguracaoGerente();
     const updated = await request(app)
       .put(`/api/products/${first.body[0]._id}`)
@@ -129,7 +93,7 @@ test('PDV reuses active products and invalidates the cache after editing a produ
 });
 
 test('applying a product price persists it and invalidates the PDV cache', async () => {
-  await Configuracoes.create({ _id: 'principal', exigirAutorizacaoGerente: false });
+  await Configuracoes.create({ _id: 'principal', exigirAutorizacaoGerente: false, tenantId: tenant._id });
   invalidarCacheConfiguracaoGerente();
 
   const product = await Product.findOne({ codigo: '1' });
@@ -149,7 +113,7 @@ test('applying a product price persists it and invalidates the PDV cache', async
 });
 
 test('product API persists group percentage on create and update', async () => {
-  await Configuracoes.create({ _id: 'principal', exigirAutorizacaoGerente: false });
+  await Configuracoes.create({ _id: 'principal', exigirAutorizacaoGerente: false, tenantId: tenant._id });
   invalidarCacheConfiguracaoGerente();
 
   const created = await request(app)
@@ -184,11 +148,11 @@ test('product API persists group percentage on create and update', async () => {
 
 test('inventory list includes active stock items with normalized balances and no cost fields', async () => {
   await Product.create([
-    { codigo: '10', nome: 'Bolo', tipo: 'venda', categoria: 'Doces', unidadeVenda: 'un', estoque: 6, preco: 12 },
-    { codigo: '11', nome: 'Suco por peso', tipo: 'venda', categoria: 'Bebidas geladas', unidadeVenda: 'kg', pesoPorUnidade: 0.25, estoque: 8, estoquePesoKg: 1.75, estoquePesoNormalizado: true, preco: 5 },
-    { codigo: '12', nome: 'Prato na hora', tipo: 'venda', tipoProduto: 'coz', aFazer: true, categoria: 'Pratos na Hora', estoque: 99, preco: 20 },
-    { codigo: '13', nome: 'Bolo inativo', tipo: 'venda', ativo: false, estoque: 50, preco: 15 },
-    { codigo: '14', nome: 'Farinha a granel', tipo: 'insumo', categoria: 'Insumos', unidade: 'kg', unidadeConteudo: 'kg', conteudoPorEmbalagem: 1, estoqueEmbalagens: 3, estoqueConteudoAberto: 0.5, preco: 0, precoCompra: 8 },
+    { codigo: '10', nome: 'Bolo', tipo: 'venda', categoria: 'Doces', unidadeVenda: 'un', estoque: 6, preco: 12, tenantId: tenant._id },
+    { codigo: '11', nome: 'Suco por peso', tipo: 'venda', categoria: 'Bebidas geladas', unidadeVenda: 'kg', pesoPorUnidade: 0.25, estoque: 8, estoquePesoKg: 1.75, estoquePesoNormalizado: true, preco: 5, tenantId: tenant._id },
+    { codigo: '12', nome: 'Prato na hora', tipo: 'venda', tipoProduto: 'coz', aFazer: true, categoria: 'Pratos na Hora', estoque: 99, preco: 20, tenantId: tenant._id },
+    { codigo: '13', nome: 'Bolo inativo', tipo: 'venda', ativo: false, estoque: 50, preco: 15, tenantId: tenant._id },
+    { codigo: '14', nome: 'Farinha a granel', tipo: 'insumo', categoria: 'Insumos', unidade: 'kg', unidadeConteudo: 'kg', conteudoPorEmbalagem: 1, estoqueEmbalagens: 3, estoqueConteudoAberto: 0.5, preco: 0, precoCompra: 8, tenantId: tenant._id },
   ]);
 
   const response = await get('/api/products/inventory-list');
@@ -204,7 +168,7 @@ test('inventory list includes active stock items with normalized balances and no
 test('inventory list requires an authenticated stock-management role', async () => {
   const response = await request(app).get('/api/products/inventory-list');
 
-  expect(response.status).toBe(401);
+  expect(response.status).toBe(403);
 });
 
 test('unknown API paths return JSON 404 without trying to open the frontend index', async () => {

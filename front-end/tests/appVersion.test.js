@@ -6,6 +6,7 @@ const {
   APP_GIT_HASH,
   fetchPublishedAppVersion,
   installPreloadErrorRecovery,
+  recoverStaleApp,
   waitForServiceWorkerUpdate,
 } = appVersionService;
 
@@ -168,4 +169,46 @@ test('does not reload when session storage cannot guard against a reload loop', 
   } finally {
     console.error = originalConsoleError;
   }
+});
+
+test('recovers the app by clearing service workers and caches before reloading', async () => {
+  const actions = [];
+  const browser = {
+    navigator: {
+      serviceWorker: {
+        getRegistrations: async () => [{
+          unregister: async () => { actions.push('unregister'); },
+        }],
+      },
+    },
+    caches: {
+      keys: async () => ['app-shell'],
+      delete: async (name) => { actions.push(`delete:${name}`); },
+    },
+    location: {
+      reload: () => { actions.push('reload'); },
+    },
+  };
+
+  await recoverStaleApp(browser);
+
+  assert.deepEqual(actions, ['unregister', 'delete:app-shell', 'reload']);
+});
+
+test('does not reload when stale app data cannot be cleared', async () => {
+  let reloadCount = 0;
+  const browser = {
+    navigator: {
+      serviceWorker: {
+        getRegistrations: async () => [{
+          unregister: async () => { throw new Error('Unregister failed'); },
+        }],
+      },
+    },
+    caches: { keys: async () => [] },
+    location: { reload: () => { reloadCount += 1; } },
+  };
+
+  await assert.rejects(recoverStaleApp(browser), /Unregister failed/);
+  assert.equal(reloadCount, 0);
 });

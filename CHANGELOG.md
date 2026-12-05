@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased] - 2026-12-05
+
+### Corrigido
+- build de produção do frontend: gravar a página de recuperação após a saída dos assets pelo Vite
+- recuperação manual do PWA: limpar service workers e caches antigos antes de recarregar
+- backend: remover conflitos de merge deixados em arquivos de rotas, testes e lockfile
+
 ## [2.0.0] - 2026-10-15
 
 ### Professionalização do PDV

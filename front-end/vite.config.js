@@ -50,7 +50,7 @@ const appVersionPlugin = {
       source: changelog,
     })
   },
-  closeBundle() {
+  writeBundle() {
     if (!recoveryOutputDir) return
     const recoveryFile = resolve(recoveryOutputDir, '__pdv-recovery', encodeURIComponent(appVersion), 'index.html')
     mkdirSync(dirname(recoveryFile), { recursive: true })
