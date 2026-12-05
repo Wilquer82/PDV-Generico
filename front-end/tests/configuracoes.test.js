@@ -4,11 +4,11 @@ import { readFileSync } from 'node:fs';
 
 const source = readFileSync(new URL('../src/context/ConfiguracoesContext.jsx', import.meta.url), 'utf8')
   .split('export const ConfiguracoesProvider = ({ children }) => {')[1].split(/\r?\n {2}return \(/)[0];
-const runtime = get => {
+const runtime = (get, demoMode = false) => {
   const states = [];
   let cursor, previousDeps, cleanup, effect;
   const bindings = {
-    useContext: () => bindings.auth, AuthContext: {}, api: { get },
+    useContext: () => bindings.auth, AuthContext: {}, api: { get }, demoMode,
     useState: initial => {
       const index = cursor++;
       if (!(index in states)) states[index] = initial;
@@ -64,5 +64,18 @@ test('a settings response arriving after logout cannot replace safe defaults', a
   await app.render({ user: null, loading: false });
   finish({ data: { exigirAutorizacaoGerente: false, bloqueadoPorSuporte: true } });
   await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(app.states, [true, false, false]);
+});
+
+test('demo mode skips the remote settings request and starts without loading', async () => {
+  const calls = [];
+  const app = runtime(async url => {
+    calls.push(url);
+    return { data: {} };
+  }, true);
+
+  await app.render({ user: { id: 'demo-admin', role: 'admin' }, loading: false });
+
+  assert.deepEqual(calls, []);
   assert.deepEqual(app.states, [true, false, false]);
 });

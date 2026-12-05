@@ -11,6 +11,7 @@ import AutorizacaoGerenteGlobal from './components/AutorizacaoGerenteGlobal.jsx'
 import PrivateRoute from './components/PrivateRoute.jsx';
 import RoleRoute from './components/RoleRoute.jsx';
 import Layout from './components/Layout.jsx';
+import './styles/delivery.css';
 import { AuthContext } from './context/AuthContextDefinition.jsx';
 import { useToast } from './components/useToast.js';
 import { APP_VERSION, fetchPublishedAppVersion, waitForServiceWorkerUpdate } from './services/appVersion.js';
