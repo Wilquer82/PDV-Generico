@@ -9,20 +9,32 @@ const mesasPadrao = () => ({
   mesas: [1, 2, 3, 4].map((numero) => ({ id: numero, numero, nome: `Mesa ${numero}`, lugares: 4, ativa: true })),
   oferecerBalcao: true,
 });
+const obterConfiguracoes = async () => {
+  const existentes = await MesasSettings.findById('principal');
+  if (existentes) return existentes;
+
+  try {
+    return await MesasSettings.create({ _id: 'principal', ...mesasPadrao() });
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    const criadasPorOutraRequisicao = await MesasSettings.findById('principal');
+    if (!criadasPorOutraRequisicao) throw error;
+    return criadasPorOutraRequisicao;
+  }
+};
 
 router.use(auth);
 router.get('/', auth.allowRoles('admin', 'operador', 'garcom', 'cozinha'), async (req, res, next) => {
   try {
-    const settings = await cached('mesas:principal', 60000, () => MesasSettings.findById('principal')
-      .select('mesas oferecerBalcao')
-      .lean());
-    if (settings) {
-      await garantirTokensMesas({ ...settings._doc });
-      return res.json({ mesas: settings.mesas, oferecerBalcao: settings.oferecerBalcao });
-    }
-    const defaultSettings = new MesasSettings({ _id: 'principal', ...mesasPadrao() });
-    await garantirTokensMesas(defaultSettings);
-    return res.json({ mesas: defaultSettings.mesas, oferecerBalcao: defaultSettings.oferecerBalcao });
+    const settings = await cached('mesas:principal', 60000, async () => {
+      const configuracoes = await obterConfiguracoes();
+      await garantirTokensMesas(configuracoes);
+      return {
+        mesas: configuracoes.mesas,
+        oferecerBalcao: configuracoes.oferecerBalcao,
+      };
+    });
+    return res.json(settings);
   } catch (error) { return next(error); }
 });
 

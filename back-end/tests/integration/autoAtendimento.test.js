@@ -90,6 +90,19 @@ test('GET autenticado cria tokens aleatórios únicos e os preserva', async () =
   expect(second.body.mesas.map((mesa) => mesa.token)).toEqual(tokens);
 });
 
+test('requisições simultâneas inicializam as mesas uma única vez', async () => {
+  const responses = await Promise.all([
+    api('get', '/api/mesas'),
+    api('get', '/api/mesas'),
+  ]);
+
+  expect(responses.map((response) => response.status)).toEqual([200, 200]);
+  expect(responses[0].body.mesas.map((mesa) => mesa.token)).toEqual(
+    responses[1].body.mesas.map((mesa) => mesa.token)
+  );
+  expect(await MesasSettings.countDocuments()).toBe(1);
+});
+
 test('PUT preserva tokens por id, ignora token forjado e cria token para mesa nova', async () => {
   const initial = await api('get', '/api/mesas');
   const originalToken = initial.body.mesas[0].token;

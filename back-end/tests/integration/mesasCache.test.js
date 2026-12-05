@@ -2,6 +2,7 @@ const request = require('supertest');
 const jwt = require('jsonwebtoken');
 const app = require('../../server');
 const User = require('../../models/User');
+const Tenant = require('../../models/Tenant');
 const MesasSettings = require('../../models/MesasSettings');
 const { cached, invalidate } = require('../../utils/queryCache');
 
@@ -10,7 +11,18 @@ let token;
 beforeEach(async () => {
   invalidate('cardapio:');
   invalidate('mesas:');
-  const admin = await User.create({ username: 'mesas-cache-admin', password: 'isolated-password-123', role: 'admin' });
+  const tenant = await Tenant.create({
+    nome: 'Mesas cache',
+    slug: 'mesas-cache',
+    telefone: '11999990001',
+    endereco: 'Rua de teste, 1',
+  });
+  const admin = await User.create({
+    username: 'mesas-cache-admin',
+    password: 'isolated-password-123',
+    role: 'admin',
+    tenantId: tenant._id,
+  });
   token = jwt.sign({ id: admin.id, role: admin.role }, process.env.JWT_SECRET);
 });
 
@@ -36,7 +48,7 @@ test('mesas usam cache de leitura e atualização invalida os dados de mesas e c
     const afterUpdate = await request(app).get('/api/mesas').set('Authorization', `Bearer ${token}`);
     expect(afterUpdate.body.mesas[0].nome).toBe('Mesa atualizada');
     expect(afterUpdate.body.oferecerBalcao).toBe(false);
-    expect(findSpy).toHaveBeenCalledTimes(2);
+    expect(findSpy).toHaveBeenCalledTimes(3);
     expect(await cached('cardapio:mesa-preview', 60000, async () => 'novo')).toBe('novo');
   } finally {
     findSpy.mockRestore();

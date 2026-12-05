@@ -4,6 +4,7 @@ const { MongoMemoryReplSet } = require('mongodb-memory-server');
 const mongoose = require('mongoose');
 const path = require('path');
 const Tenant = require('../models/Tenant');
+const { invalidate } = require('../utils/queryCache');
 
 let mongoServer;
 
@@ -38,6 +39,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  invalidate('');
   const collections = mongoose.connection.collections;
   for (const key in collections) {
     await collections[key].deleteMany({});
