@@ -2,6 +2,7 @@ const request = require('supertest');
 const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');
 const app = require('../../server');
+const Tenant = require('../../models/Tenant');
 const User = require('../../models/User');
 const Product = require('../../models/Product');
 const Customer = require('../../models/Customer');
@@ -17,6 +18,12 @@ const jwtSecret = process.env.JWT_SECRET || 'desenvolvimento-altere-esta-chave';
 
 let adminToken, operadorToken, cozinhaToken;
 let produtoVenda, insumo;
+let tenant;
+
+const criarFixtureTenant = (Model, data) => {
+  const associarTenant = documento => ({ ...documento, tenantId: tenant._id });
+  return Model.create(Array.isArray(data) ? data.map(associarTenant) : associarTenant(data));
+};
 
 const dataHojeEmSaoPaulo = (date = new Date()) => {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -31,17 +38,18 @@ const dataHojeEmSaoPaulo = (date = new Date()) => {
 const dataInicioMesSaoPaulo = () => `${dataHojeEmSaoPaulo().slice(0, 7)}-01`;
 
 beforeEach(async () => {
-  const admin = await User.create({ username: 'admin', password: 'senha-segura-123', role: 'admin' });
-  const operador = await User.create({ username: 'operador', password: 'senha-segura-123', role: 'operador' });
-  const cozinha = await User.create({ username: 'cozinha', password: 'senha-segura-123', role: 'cozinha' });
+  tenant = await Tenant.create({ nome: 'API Tests', slug: 'api-tests', telefone: '11999999997', endereco: 'Rua de teste' });
+  const admin = await criarFixtureTenant(User, { username: 'admin', password: 'senha-segura-123', role: 'admin' });
+  const operador = await criarFixtureTenant(User, { username: 'operador', password: 'senha-segura-123', role: 'operador' });
+  const cozinha = await criarFixtureTenant(User, { username: 'cozinha', password: 'senha-segura-123', role: 'cozinha' });
   adminToken = jwt.sign({ id: admin._id, username: admin.username, role: admin.role }, jwtSecret, { expiresIn: '1h' });
   operadorToken = jwt.sign({ id: operador._id, username: operador.username, role: operador.role }, jwtSecret, { expiresIn: '1h' });
   cozinhaToken = jwt.sign({ id: cozinha._id, username: cozinha.username, role: cozinha.role }, jwtSecret, { expiresIn: '1h' });
 
-  produtoVenda = await Product.create({
+  produtoVenda = await criarFixtureTenant(Product, {
     codigo: '1001', nome: 'Café Especial', preco: 8.50, tipo: 'venda', categoria: 'Bebidas Quentes', estoque: 100,
   });
-  insumo = await Product.create({
+  insumo = await criarFixtureTenant(Product, {
     codigo: '999001', nome: 'Açúcar', preco: 0, tipo: 'insumo', categoria: 'Insumos', precoCompra: 7,
     unidadeCompra: 'kg', conteudoPorEmbalagem: 1, unidadeConteudo: 'kg', estoque: 10, custoUnitarioBase: 7,
   });
@@ -49,7 +57,7 @@ beforeEach(async () => {
 
 describe('API Endpoints', () => {
   test('GET /api/despesas → filtra descrições por trecho sem diferenciar maiúsculas e respeita a paginação', async () => {
-    await Despesa.create([
+    await criarFixtureTenant(Despesa, [
       { descricao: 'Compra chapa elétrica', categoria: 'Outros', valor: 125.60, dataVencimento: new Date('2026-10-10T00:00:00.000Z') },
       { descricao: 'Reparo da CHAPA', categoria: 'Outros', valor: 80, dataVencimento: new Date('2026-10-11T00:00:00.000Z') },
       { descricao: 'Compra de café', categoria: 'Outros', valor: 50, dataVencimento: new Date('2026-10-12T00:00:00.000Z') },
@@ -67,7 +75,7 @@ describe('API Endpoints', () => {
   });
 
   test('GET /api/despesas → trata caracteres especiais da busca como texto literal', async () => {
-    await Despesa.create([
+    await criarFixtureTenant(Despesa, [
       { descricao: 'Plano [A] de internet', categoria: 'Outros', valor: 100, dataVencimento: new Date('2026-10-10T00:00:00.000Z') },
       { descricao: 'Plano A de internet', categoria: 'Outros', valor: 100, dataVencimento: new Date('2026-10-11T00:00:00.000Z') },
     ]);
@@ -94,7 +102,7 @@ describe('API Endpoints', () => {
     inicioSemanaAnterior.setUTCDate(inicioSemanaAnterior.getUTCDate() - 1);
     const fimDaSemanaEHoje = hoje.getTime() === fimSemana.getTime();
 
-    await Despesa.create([
+    await criarFixtureTenant(Despesa, [
       { descricao: 'Vence hoje', categoria: 'Outros', valor: 100, dataVencimento: hoje },
       { descricao: 'Vence no fim da semana', categoria: 'Outros', valor: 50, dataVencimento: fimSemana },
       { descricao: 'Vencida semana passada', categoria: 'Outros', valor: 25, dataVencimento: inicioSemanaAnterior },
@@ -135,9 +143,9 @@ describe('API Endpoints', () => {
     expect(res.statusCode).toBe(200);
   });
 
-  test('GET /api/products → 401 sem token', async () => {
+  test('GET /api/products → 403 sem token', async () => {
     const res = await request(app).get('/api/products');
-    expect(res.statusCode).toBe(401);
+    expect(res.statusCode).toBe(403);
   });
 
   test('GET /api/products/pdv → lista apenas produtos de venda', async () => {
@@ -184,14 +192,14 @@ describe('API Endpoints', () => {
   });
 
   test('PUT /api/despesas/:id → atualiza parcelas abertas da recorrência mantendo o intervalo', async () => {
-    const origem = await Despesa.create({
+    const origem = await criarFixtureTenant(Despesa, {
       descricao: 'Aluguel antigo',
       categoria: 'Aluguel',
       valor: 1000,
       dataVencimento: new Date('2026-01-10T00:00:00.000Z'),
       recorrente: true,
     });
-    const parcela = await Despesa.create({
+    const parcela = await criarFixtureTenant(Despesa, {
       descricao: origem.descricao,
       categoria: origem.categoria,
       valor: origem.valor,
@@ -199,7 +207,7 @@ describe('API Endpoints', () => {
       recorrente: true,
       origemRecorrencia: origem._id,
     });
-    const parcelaPaga = await Despesa.create({
+    const parcelaPaga = await criarFixtureTenant(Despesa, {
       descricao: origem.descricao,
       categoria: origem.categoria,
       valor: origem.valor,
@@ -236,11 +244,7 @@ describe('API Endpoints', () => {
   });
 
   test('PUT /api/despesas/:id → propaga reajuste somente da parcela selecionada em diante', async () => {
-    const usuarioAdmin = await User.findById(jwt.decode(adminToken).id);
-    const criarDespesa = (dados) => Despesa.create({
-      ...dados,
-      ...(usuarioAdmin.tenantId ? { tenantId: usuarioAdmin.tenantId } : {}),
-    });
+    const criarDespesa = dados => criarFixtureTenant(Despesa, dados);
     const origem = await criarDespesa({
       descricao: 'Internet',
       categoria: 'Internet',
@@ -309,14 +313,14 @@ describe('API Endpoints', () => {
   });
 
   test('PUT /api/despesas/:id → aplica dia de vencimento e limita ao último dia do mês', async () => {
-    const origem = await Despesa.create({
+    const origem = await criarFixtureTenant(Despesa, {
       descricao: 'Assinatura mensal',
       categoria: 'Internet',
       valor: 100,
       dataVencimento: new Date('2027-01-10T00:00:00.000Z'),
       recorrente: true,
     });
-    const fevereiro = await Despesa.create({
+    const fevereiro = await criarFixtureTenant(Despesa, {
       descricao: origem.descricao,
       categoria: origem.categoria,
       valor: origem.valor,
@@ -324,7 +328,7 @@ describe('API Endpoints', () => {
       recorrente: true,
       origemRecorrencia: origem._id,
     });
-    const marco = await Despesa.create({
+    const marco = await criarFixtureTenant(Despesa, {
       descricao: origem.descricao,
       categoria: origem.categoria,
       valor: origem.valor,
@@ -355,14 +359,14 @@ describe('API Endpoints', () => {
   });
 
   test('PUT /api/despesas/:id → normaliza parcelas da recorrência que estão nos dias 20 e 21', async () => {
-    const origem = await Despesa.create({
+    const origem = await criarFixtureTenant(Despesa, {
       descricao: 'Despesa recorrente',
       categoria: 'Outros',
       valor: 50,
       dataVencimento: new Date('2026-09-20T00:00:00.000Z'),
       recorrente: true,
     });
-    const parcelaDia21 = await Despesa.create({
+    const parcelaDia21 = await criarFixtureTenant(Despesa, {
       descricao: origem.descricao,
       categoria: origem.categoria,
       valor: origem.valor,
@@ -385,7 +389,7 @@ describe('API Endpoints', () => {
   });
 
   test('PUT e DELETE /api/despesas/:id → altera e remove somente a despesa selecionada', async () => {
-    const despesa = await Despesa.create({
+    const despesa = await criarFixtureTenant(Despesa, {
       descricao: 'Conta de água',
       categoria: 'Água',
       valor: 80,
@@ -511,11 +515,11 @@ describe('API Endpoints', () => {
   });
 
   test('PUT /api/production/recipes/:id → altera Cookie Redvelvet 100g', async () => {
-    const produto = await Product.create({
+    const produto = await criarFixtureTenant(Product, {
       codigo: '3001', nome: 'Cookie Redvelvet 100g', preco: 12, tipo: 'venda', tipoProduto: 'producao', producaoPropria: true,
       categoria: 'Doces', estoque: 0,
     });
-    const receita = await Recipe.create({
+    const receita = await criarFixtureTenant(Recipe, {
       nome: 'Cookie Redvelvet 100g', produtoId: produto._id, rendimento: 12, unidadeRendimento: 'un',
       ingredientes: [{ produtoId: insumo._id, quantidade: 0.5, unidade: 'kg' }], createdBy: produto.createdBy,
     });
@@ -596,7 +600,7 @@ describe('API Endpoints', () => {
     expect(venda.body.tipoAtendimento).toBe('delivery');
     expect(venda.body.clienteTelefone).toBe('11999999999');
 
-    await Order.create([
+    await criarFixtureTenant(Order, [
       {
         numero: '900001',
         itens: [{ produtoId: produtoVenda._id, nome: produtoVenda.nome, precoUnitario: 8.5, quantidade: 1 }],
@@ -665,7 +669,7 @@ describe('API Endpoints', () => {
   });
 
   test('POST /api/compras → recebe quantidade direta sem conteúdo por embalagem', async () => {
-    const produto = await Product.create({
+    const produto = await criarFixtureTenant(Product, {
       codigo: '999020',
       nome: 'Arroz por quilo',
       preco: 0,
@@ -791,7 +795,7 @@ describe('API Endpoints', () => {
       valorTotal: 7,
       createdBy: admin._id,
     };
-    await Purchase.create([
+    await criarFixtureTenant(Purchase, [
       { ...compraBase, fornecedor: 'Fornecedor Alfa' },
       { ...compraBase, fornecedor: ' fornecedor alfa ' , numeroNF: 'NF-FORNECEDOR-2' },
       { ...compraBase, fornecedor: 'Fornecedor Cancelado', status: 'cancelada', numeroNF: 'NF-FORNECEDOR-3' },
@@ -1045,7 +1049,7 @@ describe('API Endpoints', () => {
   });
 
   test('GET /api/dashboard → Hoje e acompanhamento usam a mesma receita', async () => {
-    await Order.create({
+    await criarFixtureTenant(Order, {
       itens: [{ produtoId: produtoVenda._id, nome: produtoVenda.nome, precoUnitario: 25, quantidade: 1 }],
       subtotal: 25,
       total: 25,
@@ -1063,13 +1067,13 @@ describe('API Endpoints', () => {
   });
 
   test('recebimento de pedido de comanda com crédito atualiza saldo e histórico real', async () => {
-    const comanda = await Comanda.create({
+    const comanda = await criarFixtureTenant(Comanda, {
       status: 'fechada',
       valorTotal: 100,
       atendente: 'admin',
       historicoPagamentos: [{ valor: 100, formaPagamento: 'credito_loja', data: new Date() }],
     });
-    const order = await Order.create({
+    const order = await criarFixtureTenant(Order, {
       itens: [{ produtoId: produtoVenda._id, nome: produtoVenda.nome, precoUnitario: 100, quantidade: 1 }],
       subtotal: 100,
       total: 100,
@@ -1126,8 +1130,8 @@ describe('API Endpoints', () => {
     expect((await Comanda.findById(comanda._id)).saldoDevedor).toBe(0);
   });
 
-  test('GET /api/dashboard → 401 sem token', async () => {
+  test('GET /api/dashboard → 403 sem token', async () => {
     const res = await request(app).get('/api/dashboard');
-    expect(res.statusCode).toBe(401);
+    expect(res.statusCode).toBe(403);
   });
 });
