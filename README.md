@@ -47,9 +47,9 @@ cd front-end && npm install && npm run dev
 
 Crie `back-end/.env` a partir de `.env.example` com `MONGO_URI`. Em banco novo, `ADMIN_PASSWORD` com pelo menos 12 caracteres.
 
-## Demo de entregas
+## Modo demonstração
 
-Para executar a tela de entregas sem login nem chamadas ao backend, defina `VITE_DEMO_MODE=true` no ambiente de build do Vite (ou em `front-end/.env.local`). Os dados da demo ficam em `sessionStorage` e duram durante a sessão da aba. Fora do modo demo, a tela continua usando a API normal.
+Para abrir o PDV sem login, defina `VITE_DEMO_MODE=true` no ambiente de build do Vite (ou em `front-end/.env.local`). A entrada abre o caixa (`/pdv`) e a página **Entregas** continua dentro do layout completo do PDV. Os dados fictícios de entregas ficam em `sessionStorage`, sem chamadas ao backend para essa página. Fora do modo demo, o login e o uso normal da API são preservados.
 
 O [render.yaml](render.yaml) já define essa variável para o frontend. Se o serviço do Render usar configuração manual, adicione `VITE_DEMO_MODE=true` nas variáveis de ambiente de build e confirme que ele está usando a branch e o comando de build do blueprint.
 

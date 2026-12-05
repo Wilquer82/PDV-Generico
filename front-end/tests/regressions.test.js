@@ -88,11 +88,21 @@ test('relatório mensal imprime o valor recebido fornecido pela API sem recalcul
   assert.match(html, /Recebido:<\/span><b>R\$ 100,00<\/b>/);
 });
 
-test('login entry encaminha para entregas na demo e preserva a entrada existente fora dela', () => {
+test('login entry abre o PDV na demo e preserva a entrada existente fora dela', () => {
   const entry = readFileSync(new URL('../src/pages/LoginEntry.jsx', import.meta.url), 'utf8');
   assert.match(entry, /VITE_DEMO_MODE === 'true'/);
-  assert.match(entry, /<Navigate to="\/entregas" replace \/>/);
+  assert.match(entry, /<Navigate to="\/pdv" replace \/>/);
   assert.match(entry, /return <Login \/>/);
+});
+
+test('entregas permanece dentro do layout autenticado do PDV', () => {
+  const entry = readFileSync(new URL('../src/pages/DeliveryEntry.jsx', import.meta.url), 'utf8');
+  const auth = readFileSync(new URL('../src/context/AuthContext.jsx', import.meta.url), 'utf8');
+  assert.match(entry, /<PrivateRoute>/);
+  assert.match(entry, /<Layout>/);
+  assert.match(entry, /<Entregas \/>/);
+  assert.doesNotMatch(entry, /DeliveryPortal/);
+  assert.match(auth, /demoMode \? demoUser : readCachedProfile\(\)/);
 });
 
 for (const valor of ['', '0', '0,00']) {

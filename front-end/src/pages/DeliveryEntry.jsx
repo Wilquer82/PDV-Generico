@@ -1,6 +1,13 @@
-import DeliveryPortal from '../components/DeliveryPortal.jsx';
+import Layout from '../components/Layout.jsx';
+import PrivateRoute from '../components/PrivateRoute.jsx';
 import Entregas from './Entregas.jsx';
 
 export default function DeliveryEntry() {
-  return <DeliveryPortal className="delivery-demo-portal"><Entregas /></DeliveryPortal>;
+  return (
+    <PrivateRoute>
+      <Layout>
+        <Entregas />
+      </Layout>
+    </PrivateRoute>
+  );
 }

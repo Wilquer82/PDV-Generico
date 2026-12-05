@@ -4,9 +4,15 @@ import { AuthContext } from './AuthContextDefinition.jsx';
 import { canRestoreSession, logoutAccessSession, readCachedProfile, refreshAccessSession, setAccessSession, runSessionLogin } from '../services/accessSession.js';
 
 const demoMode = import.meta.env?.VITE_DEMO_MODE === 'true';
+const demoUser = Object.freeze({
+  id: 'demo-admin',
+  username: 'demo',
+  nome: 'Demonstração',
+  role: 'admin',
+});
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(() => demoMode ? null : readCachedProfile());
+  const [user, setUser] = useState(() => demoMode ? demoUser : readCachedProfile());
   const [loading, setLoading] = useState(() => !demoMode && navigator.onLine !== false && canRestoreSession());
   useEffect(() => {
     if (demoMode) return undefined;
@@ -33,6 +39,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = () => {
+    if (demoMode) return;
     logoutAccessSession('pdv', api.defaults.baseURL);
     setUser(null);
   };

@@ -3,13 +3,16 @@ import api from '../services/api.jsx';
 import { AuthContext } from './AuthContextDefinition.jsx';
 import { ConfiguracoesContext } from './ConfiguracoesContextDefinition.js';
 
+const demoMode = import.meta.env?.VITE_DEMO_MODE === 'true';
+
 export const ConfiguracoesProvider = ({ children }) => {
   const { user, loading: authLoading } = useContext(AuthContext);
   const [exigirAutorizacaoGerente, setExigirAutorizacaoGerente] = useState(true);
   const [bloqueadoPorSuporte, setBloqueadoPorSuporte] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!demoMode);
 
   useEffect(() => {
+    if (demoMode) return undefined;
     let active = true;
     const fetchConfiguracoes = async () => {
       if (authLoading) {
@@ -43,6 +46,7 @@ export const ConfiguracoesProvider = ({ children }) => {
   }, [authLoading, user?.id, user?.role]);
 
   const updateConfiguracoes = async (valor, motivo) => {
+    if (demoMode) throw new Error('Configurações de gerente indisponíveis no modo demonstração.');
     const { data } = await api.patch('/configuracoes/autorizacao-gerente', { valor, motivo });
     setExigirAutorizacaoGerente(data.exigirAutorizacaoGerente !== false);
     return data;
