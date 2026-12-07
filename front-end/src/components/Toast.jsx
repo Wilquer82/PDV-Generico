@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ToastContext } from './ToastContext.js';
+import { shouldSuppressDemoConnectionToast } from './toastPolicy.js';
+
+const demoMode = import.meta.env?.VITE_DEMO_MODE === 'true';
 
 export const ToastProvider = ({ children }) => {
   const [toast, setToast] = useState({ open: false, msg: '', type: 'info' });
@@ -9,6 +12,8 @@ export const ToastProvider = ({ children }) => {
   const mountedRef = useRef(false);
 
   const showToast = useCallback((msg, type = 'info') => {
+    if (shouldSuppressDemoConnectionToast(msg, demoMode)) return;
+
     if (type === 'error') {
       console.error('[PDV] Erro apresentado pela interface:', msg);
     }
