@@ -23,8 +23,9 @@ const createInitialState = now => {
     { _id: 'demo-entregador-1', nome: 'Rafaela Silva', telefone: '11999990001', ativo: true, status: 'disponivel' },
     { _id: 'demo-entregador-2', nome: 'Diego Lima', telefone: '11999990002', ativo: true, status: 'em_entrega' },
   ];
-  const order = ({ id, name, status, date, courierId, total, rua }) => ({
+  const order = ({ id, name, status, date, courierId, total, rua, vendaId }) => ({
     _id: id,
+    ...(vendaId ? { vendaId } : {}),
     tokenRastreamento: `DEMO-${id.slice(-4).toUpperCase()}`,
     origem: {
       nomeCliente: name,
@@ -42,7 +43,7 @@ const createInitialState = now => {
 
   return {
     pedidos: [
-      order({ id: 'demo-pedido-0001', name: 'Marina Costa', status: 'pronto', date: today, total: 32, rua: 'Rua das Flores' }),
+      order({ id: 'demo-pedido-0001', name: 'Ana Martins', status: 'pronto', date: today, total: 32, rua: 'Rua das Flores', vendaId: 'demo-order-sample-1' }),
       order({ id: 'demo-pedido-0002', name: 'Pedro Almeida', status: 'despachado', date: today, courierId: couriers[1]._id, total: 48, rua: 'Avenida Central' }),
       order({ id: 'demo-pedido-0003', name: 'Ana Martins', status: 'pendente', date: today, total: 26, rua: 'Rua do Comércio' }),
       order({ id: 'demo-pedido-0004', name: 'João Ferreira', status: 'entregue', date: yesterday, courierId: couriers[0]._id, total: 54, rua: 'Rua das Palmeiras' }),
@@ -109,7 +110,18 @@ export function createDemoDeliveryApi(storage, now = () => new Date()) {
     if (!Array.isArray(state?.pedidos) || !Array.isArray(state?.entregadores) || !state?.configuracao) {
       throw apiError('Os dados da demonstração nesta sessão estão incompletos.', 500);
     }
-    return state;
+
+    const sampleOrder = state.pedidos.find(order => order._id === 'demo-pedido-0001');
+    if (!sampleOrder || sampleOrder.vendaId) return state;
+
+    const migratedState = {
+      ...state,
+      pedidos: state.pedidos.map(order => order._id === sampleOrder._id
+        ? { ...order, vendaId: 'demo-order-sample-1' }
+        : order),
+    };
+    writeState(migratedState);
+    return migratedState;
   };
 
   const save = (state, data, status = 200) => {
@@ -120,6 +132,13 @@ export function createDemoDeliveryApi(storage, now = () => new Date()) {
   const get = async path => {
     const url = new URL(path, 'https://demo.local');
     const state = readState();
+
+    const saleDeliveryMatch = url.pathname.match(/^\/entregas\/venda\/([^/]+)$/);
+    if (saleDeliveryMatch) {
+      const vendaId = decodeURIComponent(saleDeliveryMatch[1]);
+      const pedido = state.pedidos.find(order => String(order.vendaId || '') === vendaId);
+      return { data: { pedido: pedido ? clone(hydrateOrder(pedido, state)) : null } };
+    }
 
     if (url.pathname === '/entregas/pedidos') {
       const page = Math.max(1, Number(url.searchParams.get('pagina')) || 1);

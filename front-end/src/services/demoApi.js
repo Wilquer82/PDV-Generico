@@ -16,8 +16,80 @@ const apiError = (message, status = 400) => {
   error.response = { status, data: { msg: message } };
   return error;
 };
+const totalItens = itens => itens.reduce(
+  (total, item) => total + Number(item.precoUnitario || 0) * Number(item.quantidade || 0),
+  0
+);
 
-const createInitialState = () => ({
+const createInitialState = now => {
+  const current = now();
+  const today = current.toISOString();
+  const yesterday = new Date(current.getTime() - 24 * 60 * 60 * 1000).toISOString();
+  const item = ({ id, productId, code, name, category, price, quantity = 1 }) => ({
+    _id: `demo-item-${id}`,
+    produtoId: productId,
+    codigo: code,
+    nome: name,
+    categoria: category,
+    precoUnitario: price,
+    precoUnitarioOriginal: price,
+    quantidade: quantity,
+    unidadeVenda: 'un',
+    modificadores: [],
+    tipoVenda: 'unidade',
+  });
+  const coffee = item({
+    id: 'coffee',
+    productId: 'demo-product-cafe',
+    code: 'CAF001',
+    name: 'Café coado',
+    category: 'Bebidas Quentes',
+    price: 8,
+    quantity: 2,
+  });
+  const cheeseBread = item({
+    id: 'cheese-bread',
+    productId: 'demo-product-pao-queijo',
+    code: 'SAL001',
+    name: 'Pão de queijo',
+    category: 'Salgados',
+    price: 7,
+  });
+  const cappuccino = item({
+    id: 'cappuccino',
+    productId: 'demo-product-cappuccino',
+    code: 'CAF002',
+    name: 'Cappuccino',
+    category: 'Bebidas Quentes',
+    price: 14,
+  });
+  const cake = item({
+    id: 'cake',
+    productId: 'demo-product-bolo',
+    code: 'DOC001',
+    name: 'Fatia de bolo',
+    category: 'Doces',
+    price: 12,
+  });
+  const makeComanda = ({ id, numero, clienteId, clienteNome, mesa, itens, status, date }) => ({
+    _id: id,
+    numero,
+    clienteId,
+    clienteNome,
+    ...(mesa ? { mesa } : {}),
+    tipoAtendimento: mesa ? 'mesa' : 'balcao',
+    itens,
+    status,
+    statusPagamento: 'pendente',
+    historicoPagamentos: [],
+    valorTotal: totalItens(itens),
+    valorPago: 0,
+    saldoDevedor: totalItens(itens),
+    criadoEm: date,
+    createdAt: date,
+  });
+
+  return {
   products: [
     { _id: 'demo-product-cafe', codigo: 'CAF001', nome: 'Café coado', categoria: 'Bebidas Quentes', preco: 8, precoCompra: 2, estoque: 40, estoqueMinimo: 5, unidadeVenda: 'un', unidade: 'un', tipo: 'venda', ativo: true, permitirVendaSemInsumo: true },
     { _id: 'demo-product-cappuccino', codigo: 'CAF002', nome: 'Cappuccino', categoria: 'Bebidas Quentes', preco: 14, precoCompra: 4, estoque: 25, estoqueMinimo: 5, unidadeVenda: 'un', unidade: 'un', tipo: 'venda', ativo: true, permitirVendaSemInsumo: true },
@@ -29,15 +101,64 @@ const createInitialState = () => ({
     { _id: 'demo-customer-ana', nome: 'Ana Martins', telefone: '11999990001', cafesFidelidade: 4, clienteInterno: false },
     { _id: 'demo-customer-joao', nome: 'João Ferreira', telefone: '11999990002', cafesFidelidade: 8, clienteInterno: false },
   ],
-  comandas: [],
-  orders: [],
+  comandas: [
+    makeComanda({
+      id: 'demo-comanda-sample-1',
+      numero: 1,
+      clienteId: 'demo-customer-ana',
+      clienteNome: 'Ana Martins',
+      mesa: '1',
+      itens: [coffee, cheeseBread],
+      status: 'aberta',
+      date: today,
+    }),
+    makeComanda({
+      id: 'demo-comanda-sample-2',
+      numero: 2,
+      clienteId: 'demo-customer-joao',
+      clienteNome: 'João Ferreira',
+      itens: [cappuccino, cake],
+      status: 'aberta',
+      date: today,
+    }),
+  ],
+  orders: [
+    {
+      _id: 'demo-order-sample-1',
+      clienteId: 'demo-customer-ana',
+      clienteNome: 'Ana Martins',
+      itens: [coffee, cheeseBread],
+      subtotal: 23,
+      total: 23,
+      valorTotal: 23,
+      status: 'pago',
+      criadoEm: yesterday,
+      createdAt: yesterday,
+      pagamentos: [{ tipo: 'pix', valor: 23, data: yesterday }],
+    },
+    {
+      _id: 'demo-order-sample-2',
+      clienteId: 'demo-customer-joao',
+      clienteNome: 'João Ferreira',
+      itens: [cappuccino, cake],
+      subtotal: 26,
+      total: 26,
+      valorTotal: 26,
+      status: 'pendente',
+      criadoEm: today,
+      createdAt: today,
+      pagamentos: [],
+    },
+  ],
   mesas: {
     mesas: [1, 2, 3, 4].map(numero => ({ id: numero, numero, nome: `Mesa ${numero}`, lugares: 4, ativa: true })),
     oferecerBalcao: true,
   },
   formasPagamento: PAYMENT_METHODS,
   sequences: { produto: 0, cliente: 0, comanda: 0, item: 0, pedido: 0, formaPagamento: 0 },
-});
+    sampleDataVersion: 1,
+  };
+};
 
 const matchesText = (value, query) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(String(query || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase());
 
@@ -51,7 +172,7 @@ export function createDemoApi(storage, now = () => new Date()) {
   const loadState = () => {
     const stored = storage.getItem(STORAGE_KEY);
     if (stored === null) {
-      const state = createInitialState();
+      const state = createInitialState(now);
       persist(state);
       return state;
     }
@@ -64,6 +185,24 @@ export function createDemoApi(storage, now = () => new Date()) {
     }
     if (!Array.isArray(state?.products) || !Array.isArray(state?.customers) || !Array.isArray(state?.comandas) || !state?.mesas) {
       throw apiError('Os dados desta demonstração estão incompletos. Feche e reabra a aba para iniciar uma sessão nova.', 500);
+    }
+    if (state.sampleDataVersion !== 1) {
+      const samples = createInitialState(now);
+      const comandaIds = new Set(state.comandas.map(comanda => comanda._id));
+      const orderIds = new Set((Array.isArray(state.orders) ? state.orders : []).map(order => order._id));
+      state = {
+        ...state,
+        comandas: [...state.comandas, ...samples.comandas.filter(comanda => !comandaIds.has(comanda._id))],
+        orders: [
+          ...(Array.isArray(state.orders) ? state.orders : []),
+          ...samples.orders.filter(order => !orderIds.has(order._id)),
+        ],
+        sampleDataVersion: 1,
+      };
+      persist(state);
+    } else if (!Array.isArray(state.orders)) {
+      state = { ...state, orders: [] };
+      persist(state);
     }
     return state;
   };
@@ -97,8 +236,6 @@ export function createDemoApi(storage, now = () => new Date()) {
       tipoVenda: item.tipoVenda || 'unidade',
     };
   });
-  const totalItens = itens => itens.reduce((total, item) => total + Number(item.precoUnitario || 0) * Number(item.quantidade || 0), 0);
-
   const get = async (path, params = {}) => {
     const url = new URL(path, 'https://demo.local');
     const search = Object.fromEntries(url.searchParams);
@@ -127,6 +264,97 @@ export function createDemoApi(storage, now = () => new Date()) {
       return { data: clone(product) };
     }
     if (route === '/production/recipes') return { data: [] };
+    if (route === '/orders') {
+      let orders = state.orders.map(order => {
+        const comanda = order.comandaId
+          ? state.comandas.find(item => String(item._id) === String(order.comandaId))
+          : null;
+        const total = Number(order.total ?? order.valorTotal ?? order.totalPedido ?? order.valor ?? order.subtotal ?? 0);
+        const pagamentos = comanda?.historicoPagamentos || order.pagamentos || [];
+        const valorPago = pagamentos.reduce((sum, payment) => sum + Number(payment.valor || 0), 0);
+        const saldoDevedor = order.status === 'cancelado' || comanda?.status === 'cancelada' ||
+          order.utilizacaoInterna || comanda?.utilizacaoInterna
+          ? 0
+          : Math.max(0, total - valorPago);
+        const status = order.status === 'cancelado' || comanda?.status === 'cancelada'
+          ? 'cancelado'
+          : order.utilizacaoInterna || comanda?.utilizacaoInterna || saldoDevedor === 0
+            ? 'pago'
+            : valorPago > 0 ? 'parcial' : 'pendente';
+        return {
+          ...order,
+          ...(comanda ? { pagamentos } : {}),
+          status,
+          saldoDevedor,
+        };
+      });
+      if (query.clienteId) {
+        orders = orders.filter(order => String(order.clienteId || '') === String(query.clienteId));
+      }
+      if (query.inicio && query.fim) {
+        const inicio = new Date(query.inicio);
+        const fim = new Date(query.fim);
+        fim.setHours(23, 59, 59, 999);
+        orders = orders.filter(order => {
+          const createdAt = new Date(order.createdAt || order.criadoEm);
+          return createdAt >= inicio && createdAt <= fim;
+        });
+      }
+      orders.sort((first, second) =>
+        new Date(second.createdAt || second.criadoEm).getTime() -
+        new Date(first.createdAt || first.criadoEm).getTime()
+      );
+      if (query.status) {
+        const requestedStatuses = ['abertas', 'pendente,parcial', 'todos'].includes(query.status)
+          ? ['pendente', 'parcial']
+          : [query.status];
+        orders = orders.filter(order => requestedStatuses.includes(order.status));
+      }
+      const paginationRequested = query.pagina !== undefined || query.limite !== undefined;
+      if (!paginationRequested) return { data: clone(orders) };
+
+      const parsePaginationValue = (value, fallback, maximum = Number.MAX_SAFE_INTEGER) => {
+        if (value === undefined) return fallback;
+        const raw = String(value);
+        if (!/^[1-9]\d*$/.test(raw)) return null;
+        const parsed = Number(raw);
+        return Number.isSafeInteger(parsed) && parsed <= maximum ? parsed : null;
+      };
+      const paginaSolicitada = parsePaginationValue(query.pagina, 1);
+      const limite = parsePaginationValue(query.limite, 25, 100);
+      if (paginaSolicitada === null || limite === null) {
+        throw apiError('Parâmetros de paginação inválidos.');
+      }
+      const total = orders.length;
+      const totalPaginas = Math.ceil(total / limite);
+      const pagina = Math.min(paginaSolicitada, Math.max(1, totalPaginas));
+      const dados = orders.slice((pagina - 1) * limite, pagina * limite);
+      const totalVendido = orders.reduce((sum, order) =>
+        sum + Number(order.total ?? order.valorTotal ?? order.totalPedido ?? order.valor ?? order.subtotal ?? 0), 0);
+      const hasStatusFilter = Boolean(query.status);
+      const totais = hasStatusFilter
+        ? orders.reduce((result, order) => {
+          const orderTotal = Number(order.total ?? order.valorTotal ?? order.totalPedido ?? order.valor ?? order.subtotal ?? 0);
+          const saldo = Number(order.saldoDevedor || 0);
+          return {
+            totalBruto: result.totalBruto + orderTotal,
+            totalEmAberto: result.totalEmAberto + (['pago', 'cancelado'].includes(order.status) ? 0 : saldo),
+            totalPago: result.totalPago + Math.max(0, orderTotal - saldo),
+          };
+        }, { totalBruto: 0, totalEmAberto: 0, totalPago: 0 })
+        : null;
+      return {
+        data: {
+          dados: clone(dados),
+          total,
+          pagina,
+          limite,
+          totalPaginas,
+          totalVendido,
+          ...(totais ? { totais } : {}),
+        },
+      };
+    }
     if (route === '/customers' || route === '/customers/pdv') {
       let customers = state.customers;
       if (query.search || query.busca) customers = customers.filter(customer => matchesText(`${customer.nome} ${customer.telefone}`, query.search || query.busca));
