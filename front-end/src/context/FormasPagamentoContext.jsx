@@ -5,9 +5,11 @@ import { FormasPagamentoContext } from './FormasPagamentoDefinition.js';
 import { FORMAS_PAGAMENTO, rotuloPagamento as rotuloPadrao } from '../utils/formasPagamento.jsx';
 
 const PADRAO = FORMAS_PAGAMENTO.map(forma => ({ ...forma, personalizada: false, taxaPercentual: 0 }));
+const demoMode = import.meta.env?.VITE_DEMO_MODE === 'true';
+const storage = () => demoMode ? globalThis.sessionStorage : globalThis.localStorage;
 const lerCache = chave => {
   try {
-    const dados = JSON.parse(localStorage.getItem(chave));
+    const dados = JSON.parse(storage().getItem(chave));
     return Array.isArray(dados) && dados.length && dados.every(forma => typeof forma.value === 'string' && typeof forma.label === 'string') ? dados : PADRAO;
   } catch { return PADRAO; }
 };
@@ -24,7 +26,7 @@ export function FormasPagamentoProvider({ children }) {
     versaoRef.current += 1;
     setFormasPagamento(formas);
     setErro('');
-    try { localStorage.setItem(chaveCache, JSON.stringify(formas)); } catch { /* cache auxiliar */ }
+    try { storage().setItem(chaveCache, JSON.stringify(formas)); } catch { /* cache auxiliar */ }
   }, [chaveCache]);
   const recarregar = useCallback(() => {
     if (requisicaoRef.current) return requisicaoRef.current;

@@ -10,6 +10,27 @@ export default function StatusConexao({ compacto = false }) {
   const { pendentes, online, armazenamentoCheio, origensPendentes, resolverOrigem } = useFilaOffline();
   const { exigirAutorizacaoGerente } = useConfiguracoes();
   const [avisoAutorizacaoAberto, setAvisoAutorizacaoAberto] = useState(false);
+  if (import.meta.env?.VITE_DEMO_MODE === 'true') {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        style={{
+          display: 'inline-flex',
+          width: 'fit-content',
+          maxWidth: '100%',
+          padding: compacto ? '5px 8px' : '9px 10px',
+          border: '1px solid var(--success-bg)',
+          borderRadius: 8,
+          color: 'var(--text-primary)',
+          fontSize: 11,
+          lineHeight: 1.35,
+        }}
+      >
+        Demonstração ativa · dados salvos nesta aba
+      </div>
+    );
+  }
   const confirmarOrigem = async id => {
     const reason = window.prompt('Informe como conferiu a origem desta venda legada. Ela sera vinculada ao seu operador e comercio atuais:');
     if (!reason || reason.trim().length < 3) return;
