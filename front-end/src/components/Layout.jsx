@@ -103,6 +103,12 @@ export default function Layout({ children }) {
   const location = useLocation();
   const [showConfirm, setShowConfirm] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  useEffect(() => {
+    if (!mobileMenuOpen) return undefined;
+    const overflowAnterior = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = overflowAnterior; };
+  }, [mobileMenuOpen]);
   const [gruposAbertos, setGruposAbertos] = useState({ atendimento: true });
   const [entregasPendentes, setEntregasPendentes] = useState(0);
   const [comandasAbertas, setComandasAbertas] = useState(0);
@@ -341,7 +347,7 @@ export default function Layout({ children }) {
       <style>{`
         #sidebar-desktop { position: fixed; top: 0; left: 0; width: 260px; height: 100vh; background: var(--bg-secondary); border-right: 1px solid var(--border-color); padding: 24px 16px; display: flex; flex-direction: column; z-index: 40; overflow-y: auto; }
         #header-mobile { display: none; }
-        #main-content { margin-left: 260px; min-height: 100vh; padding: 24px; }
+        #main-content { margin-left: 260px; min-height: 100vh; padding: 24px; overflow-x: hidden; }
         .connection-status-desktop { position: fixed; top: 12px; right: 16px; z-index: 50; }
         .nav-group-header { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 0; background: transparent; color: var(--text-secondary); font: 700 11px var(--font-body); letter-spacing: 0.04em; cursor: pointer; border-radius: 8px; }
         .nav-group-header:hover { background: var(--bg-tertiary); color: var(--text-primary); }
@@ -352,8 +358,8 @@ export default function Layout({ children }) {
         .nav-link-badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--error-bg); color: var(--error-text); font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
         .btn-logout { width: 100%; padding: 10px; border: 0; border-radius: 10px; background: var(--error-bg); color: var(--error-text); font-weight: 700; cursor: pointer; }
         .hamburger { background: transparent; border: 0; font-size: 22px; cursor: pointer; color: var(--text-primary); }
-        .mobile-menu-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 60; }
-        .mobile-menu-panel { width: min(320px, 88vw); height: 100%; background: var(--bg-secondary); padding: 16px; display: flex; flex-direction: column; overflow: auto; }
+        .mobile-menu-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 80; }
+        .mobile-menu-panel { width: min(320px, 88vw); height: 100dvh; background: var(--bg-secondary); padding: 16px; display: flex; flex-direction: column; overflow: auto; }
         .mobile-menu-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
         .mobile-menu-close { border: 0; background: var(--bg-tertiary); border-radius: 8px; width: 36px; height: 36px; cursor: pointer; }
         @media (max-width: 900px) {

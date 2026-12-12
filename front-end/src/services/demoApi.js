@@ -258,6 +258,8 @@ export function createDemoApi(storage, now = () => new Date()) {
       return { data: clone(products) };
     }
     if (route === '/products/mais-vendidos') return { data: clone(state.products.filter(product => product.tipo === 'venda').slice(0, Number(query.limite) || 8)) };
+    if (route === '/products/sem-custo') return { data: clone(state.products.filter(product => product.ativo !== false && !Number(product.custo || product.precoCusto || 0))) };
+    if (route === '/products/reajuste-recomendado') return { data: [] };
     if (route.startsWith('/products/')) {
       const product = productById(state, route.slice('/products/'.length));
       if (!product) throw apiError('Produto não encontrado.', 404);
@@ -386,6 +388,100 @@ export function createDemoApi(storage, now = () => new Date()) {
     if (route === '/dashboard/urgencias' || route === '/estoque/baixo' || route === '/dashboard/delivery') return { data: [] };
     if (route === '/contas-receber/resumo' || route === '/despesas/central-resumo') return { data: { total: 0, quantidade: 0, pendentes: 0 } };
     if (route === '/dashboard/receita-7-dias') return { data: [] };
+    if (route === '/production/dashboard') return { data: { receitasPossiveis: [], baixoEstoque: clone(state.products.filter(product => Number(product.estoque || 0) <= Number(product.estoqueMinimo || 0))), producoesRecentes: [] } };
+    if (route === '/dashboard' || route === '/dashboard/comparar-vendas') {
+      const pedidosValidos = state.orders.filter(order => order.status !== 'cancelado');
+      const totalPedido = order => Number(order.total ?? order.valorTotal ?? 0);
+      const itensPedido = order => (order.itens || []).reduce((sum, item) => sum + Number(item.quantidade || 0), 0);
+      const recebidoPedido = order => (order.pagamentos || []).reduce((sum, pagamento) => sum + Number(pagamento.valor || 0), 0);
+      const dataPedido = order => new Date(order.createdAt || order.criadoEm);
+      const resumo = pedidos => ({
+        pedidos: pedidos.length,
+        itens: pedidos.reduce((sum, order) => sum + itensPedido(order), 0),
+        total: pedidos.reduce((sum, order) => sum + totalPedido(order), 0),
+        recebido: pedidos.reduce((sum, order) => sum + recebidoPedido(order), 0),
+        pendente: pedidos.reduce((sum, order) => sum + Math.max(0, totalPedido(order) - recebidoPedido(order)), 0),
+        ticketMedio: pedidos.length ? pedidos.reduce((sum, order) => sum + totalPedido(order), 0) / pedidos.length : 0,
+      });
+      if (route === '/dashboard/comparar-vendas') {
+        const periodo = valor => {
+          const texto = String(valor || '');
+          if (/^\d{4}-\d{2}$/.test(texto)) return pedidosValidos.filter(order => dataPedido(order).toISOString().slice(0, 7) === texto);
+          if (/^\d{4}-\d{2}-\d{2}$/.test(texto)) {
+            if (query.tipo === 'semana') {
+              const inicio = new Date(`${texto}T00:00:00`);
+              const fim = new Date(inicio.getTime() + 7 * 24 * 60 * 60 * 1000);
+              return pedidosValidos.filter(order => dataPedido(order) >= inicio && dataPedido(order) < fim);
+            }
+            return pedidosValidos.filter(order => dataPedido(order).toISOString().slice(0, 10) === texto);
+          }
+          return pedidosValidos;
+        };
+        return { data: { tipo: query.tipo || 'mes', periodoA: { ...resumo(periodo(query.periodoA)), rotulo: query.periodoA || '' }, periodoB: { ...resumo(periodo(query.periodoB)), rotulo: query.periodoB || '' } } };
+      }
+      const hoje = now().toISOString().slice(0, 10);
+      const mesAtual = hoje.slice(0, 7);
+      const pedidosHoje = pedidosValidos.filter(order => dataPedido(order).toISOString().slice(0, 10) === hoje);
+      const pedidosMes = pedidosValidos.filter(order => dataPedido(order).toISOString().slice(0, 7) === mesAtual);
+      const pagamentosMes = {};
+      pedidosMes.forEach(order => (order.pagamentos || []).forEach(pagamento => {
+        const tipo = pagamento.tipo || 'dinheiro';
+        pagamentosMes[tipo] = pagamentosMes[tipo] || { tipo, total: 0, quantidade: 0 };
+        pagamentosMes[tipo].total += Number(pagamento.valor || 0);
+        pagamentosMes[tipo].quantidade += 1;
+      }));
+      const produtosMes = {};
+      pedidosMes.forEach(order => (order.itens || []).forEach(item => {
+        produtosMes[item.nome] = produtosMes[item.nome] || { nome: item.nome, quantidade: 0, total: 0 };
+        produtosMes[item.nome].quantidade += Number(item.quantidade || 0);
+        produtosMes[item.nome].total += Number(item.quantidade || 0) * Number(item.precoUnitario || 0);
+      }));
+      const vendasPorDia = {};
+      pedidosMes.forEach(order => {
+        const dia = dataPedido(order).toISOString().slice(0, 10);
+        vendasPorDia[dia] = (vendasPorDia[dia] || 0) + totalPedido(order);
+      });
+      const clientesRelatorio = state.customers.map(customer => {
+        const pedidosCliente = pedidosValidos.filter(order => String(order.clienteId || '') === String(customer._id));
+        const total = pedidosCliente.reduce((sum, order) => sum + totalPedido(order), 0);
+        const recebido = pedidosCliente.reduce((sum, order) => sum + recebidoPedido(order), 0);
+        return { _id: customer._id, nome: customer.nome, telefone: customer.telefone || '', pedidos: pedidosCliente.length, total, recebido, pendente: Math.max(0, total - recebido) };
+      }).sort((a, b) => b.total - a.total);
+      const resumoMes = resumo(pedidosMes);
+      return {
+        data: {
+          vendasHoje: resumo(pedidosHoje),
+          pedidosHoje: clone(pedidosHoje),
+          relatorioMes: {
+            periodo: mesAtual,
+            pedidos: resumoMes.pedidos,
+            vendas: resumoMes.pedidos,
+            itens: resumoMes.itens,
+            total: resumoMes.total,
+            recebido: resumoMes.recebido,
+            pendente: resumoMes.pendente,
+            ticketMedio: resumoMes.ticketMedio,
+            status: pedidosMes.reduce((acc, order) => ({ ...acc, [order.status || 'pago']: (acc[order.status || 'pago'] || 0) + 1 }), {}),
+            pagamentos: Object.values(pagamentosMes).sort((a, b) => b.total - a.total),
+            taxasCartao: {},
+            produtos: Object.values(produtosMes).sort((a, b) => b.quantidade - a.quantidade).slice(0, 10),
+            clientes: new Set(pedidosMes.map(order => order.clienteId || order.clienteNome)).size,
+            vendasPorDia: Object.entries(vendasPorDia).map(([dia, total]) => ({ dia, total })),
+          },
+          relatorioClientes: {
+            periodo: mesAtual,
+            totalCadastrados: state.customers.length,
+            clientesComCompra: clientesRelatorio.filter(cliente => cliente.pedidos > 0).length,
+            totalVendido: clientesRelatorio.reduce((sum, cliente) => sum + cliente.total, 0),
+            totalRecebido: clientesRelatorio.reduce((sum, cliente) => sum + cliente.recebido, 0),
+            totalPendente: clientesRelatorio.reduce((sum, cliente) => sum + cliente.pendente, 0),
+            clientes: clientesRelatorio,
+          },
+          insights: {},
+          taxasCartao: {},
+        },
+      };
+    }
     throw apiError('Esta operação ainda não está disponível nesta demonstração local.', 404);
   };
 
