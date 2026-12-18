@@ -60,7 +60,16 @@ const tenantSchema = new mongoose.Schema({
     producao: { type: Boolean, default: false },
     reservas: { type: Boolean, default: false },
     gestaoAvancada: { type: Boolean, default: false },
+    // Catálogo Master (utils/catalogoModulos): jeitos de vender e auxiliares.
+    pedidoDireto: { type: Boolean, default: true },
+    insumos: { type: Boolean, default: false },
+    comprasXml: { type: Boolean, default: false },
+    auxiliaresCusto: { type: Boolean, default: false },
+    usuarios: { type: Boolean, default: false },
+    impressoras: { type: Boolean, default: false },
   },
+  // Modelo pronto escolhido pelo Master ao criar o tenant.
+  modeloTenant: { type: String, trim: true, default: '' },
 }, { timestamps: true });
 
 tenantSchema.index({ pdvIntegrado: 1 }, { unique: true, partialFilterExpression: { pdvIntegrado: true } });

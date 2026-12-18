@@ -53,6 +53,9 @@ const AguaVenda = modelo('AguaVenda', {
   total: { type: Number, min: 0, required: true },
   formaPagamento: { type: String, enum: ['pix', 'dinheiro', 'cartao', 'fiado'], default: 'pix' },
   entregueEm: { type: Date, default: Date.now },
+  // Acompanhamento de vendas (núcleo): pendente de entrega e cancelamento.
+  statusEntrega: { type: String, enum: ['entregue', 'a_entregar', 'cancelada'], default: 'entregue' },
+  canceladaEm: { type: Date, default: null },
 });
 
 const AguaFiado = modelo('AguaFiado', {
@@ -118,6 +121,12 @@ const AguaConfig = modelo('AguaConfig', {
   ultimoNsuDistDfe: { type: String, default: '0' },
   // Núcleo genérico + módulo vertical: água/vasilhame é módulo, não núcleo.
   ramo: { type: String, enum: ['comercio_geral', 'deposito_agua'], default: 'deposito_agua' },
+  // Auxiliares de custo: tarifa da conta de luz e widgets que o dono ligou
+  // (só valem se o Master liberou o módulo auxiliaresCusto).
+  tarifaKwh: { type: Number, min: 0, default: 0.85 },
+  widgetsAuxiliares: {
+    energia: { type: Boolean, default: true },
+  },
 });
 
 const AguaCustoFixo = modelo('AguaCustoFixo', {
@@ -135,7 +144,17 @@ const AguaMovimento = modelo('AguaMovimento', {
   referencia: { type: String, trim: true, default: '' },
 });
 
+// Equipamento do auxiliar de energia (fritadeira, geladeira, estufa...).
+const AguaEquipamento = modelo('AguaEquipamento', {
+  nome: { type: String, required: true, trim: true },
+  potenciaW: { type: Number, required: true, min: 0 },
+  horasDia: { type: Number, required: true, min: 0, max: 24 },
+  diasMes: { type: Number, required: true, min: 0, max: 31 },
+  tarifaKwh: { type: Number, min: 0, default: 0.85 },
+  ativo: { type: Boolean, default: true },
+});
+
 module.exports = {
   AguaProduto, AguaCliente, AguaVenda, AguaFiado,
-  AguaFiscalDoc, AguaConfig, AguaCustoFixo, AguaMovimento,
+  AguaFiscalDoc, AguaConfig, AguaCustoFixo, AguaMovimento, AguaEquipamento,
 };

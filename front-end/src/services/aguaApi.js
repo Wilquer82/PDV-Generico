@@ -8,7 +8,7 @@ import { gerarEstadoDemo, montarDashboardDemo, montarFinanceiroDemo } from './ag
  * - Fora da demo: API real /api/agua (auth + tenant do PDV genérico).
  */
 export const aguaDemoMode = import.meta.env?.VITE_DEMO_MODE === 'true';
-const CHAVE = 'pdv:agua-demo:v3';
+const CHAVE = 'pdv:agua-demo:v4';
 const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 let seq = 100;
 const novoId = (p) => `${p}-${Date.now()}-${seq += 1}`;
@@ -56,6 +56,8 @@ function dadosDemo(estado) {
     fiados: estado.fiados.map((f) => ({ ...f, clienteNome: nomeCliente(estado, f.clienteId)?.nome || '', telefone: nomeCliente(estado, f.clienteId)?.telefone || '' })),
     fiscal: estado.fiscal.map((d) => ({ ...d, clienteNome: d.clienteId ? nomeCliente(estado, d.clienteId)?.nome || '' : 'Consumidor final (PF)' })),
     custosFixos: estado.custosFixos,
+    equipamentos: estado.equipamentos || [],
+    masterTenants: estado.masterTenants || [],
     financeiro: montarFinanceiroDemo(estado),
     config: estado.config,
     diagnostico: { ...diagnosticoDemo, ambiente: estado.config.ambienteFiscal, serie: estado.config.serieNFe, proximoNumero: estado.config.proximoNumeroNFe },
@@ -323,9 +325,126 @@ export function simularPrecoAgua({ custoCompra = 0, custoEntregaPorGalao = 0, ma
 }
 
 export async function salvarConfigAgua(dados) {
+  // Módulo quem monta é o Master; tenant só usa widget já liberado.
+  if (dados?.modulos) throw new Error('Módulos são configurados pelo Master (Fox Tail).');
   if (!aguaDemoMode) return (await api.patch('/agua/config', dados)).data;
   const estado = lerEstado();
+  if (dados?.widgetsAuxiliares && !estado.config.modulos?.auxiliaresCusto) {
+    throw new Error('Módulo auxiliares de custo não contratado para esta loja.');
+  }
   estado.config = { ...estado.config, ...dados };
+  salvarEstado(estado);
+  return estado.config;
+}
+
+// ---------- Acompanhamento de vendas (núcleo) ----------
+export async function marcarVendaEntregueAgua(id) {
+  if (!aguaDemoMode) return (await api.patch(`/agua/vendas/${id}/entregue`)).data;
+  const estado = lerEstado();
+  const venda = estado.vendas.find((v) => v._id === id);
+  if (!venda) throw new Error('Venda não encontrada.');
+  if (venda.statusEntrega === 'cancelada') throw new Error('Venda cancelada não pode ser entregue.');
+  venda.statusEntrega = 'entregue';
+  venda.entregueEm = new Date().toISOString();
+  salvarEstado(estado);
+  return venda;
+}
+
+export async function cancelarVendaAgua(id) {
+  if (!aguaDemoMode) return (await api.post(`/agua/vendas/${id}/cancelar`)).data;
+  const estado = lerEstado();
+  const venda = estado.vendas.find((v) => v._id === id);
+  if (!venda) throw new Error('Venda não encontrada.');
+  if (venda.statusEntrega === 'cancelada') throw new Error('Venda já cancelada.');
+  const fiado = estado.fiados.find((f) => f.vendaId === id);
+  if (fiado && fiado.valorPago > 0) throw new Error('Fiado desta venda já tem baixa; acerte o fiado antes de cancelar.');
+  const produto = nomeProduto(estado, venda.produtoId);
+  const cliente = nomeCliente(estado, venda.clienteId);
+  if (produto) {
+    produto.estoqueCheios += venda.quantidade;
+    produto.estoqueVazios = Math.max(0, produto.estoqueVazios - venda.vaziosRecolhidos);
+  }
+  if (cliente) cliente.saldoVasilhame = Math.max(0, cliente.saldoVasilhame - venda.quantidade + venda.vaziosRecolhidos);
+  if (fiado) estado.fiados = estado.fiados.filter((f) => f._id !== fiado._id);
+  estado.fiscal.forEach((doc) => {
+    if (doc.status === 'pendente' && doc.vendaIds?.includes(id)) {
+      doc.vendaIds = doc.vendaIds.filter((v) => v !== id);
+      doc.quantidadeVendas = Math.max(0, doc.quantidadeVendas - 1);
+      doc.valorTotal = round2(doc.valorTotal - venda.total);
+      if (doc.tipo === 'nfe55' && doc.vendaIds.length === 0) doc.status = 'cancelada';
+    }
+  });
+  venda.statusEntrega = 'cancelada';
+  salvarEstado(estado);
+  return venda;
+}
+
+// ---------- Auxiliar de energia ----------
+export async function salvarEquipamentoAgua(dados) {
+  if (!aguaDemoMode) {
+    return dados._id
+      ? (await api.patch(`/agua/financeiro/equipamentos/${dados._id}`, dados)).data
+      : (await api.post('/agua/financeiro/equipamentos', dados)).data;
+  }
+  const estado = lerEstado();
+  if (!estado.config.modulos?.auxiliaresCusto) throw new Error('Módulo auxiliares de custo não contratado para esta loja.');
+  estado.equipamentos = estado.equipamentos || [];
+  if (dados._id) {
+    const atual = estado.equipamentos.find((e) => e._id === dados._id);
+    if (atual) Object.assign(atual, dados);
+  } else {
+    estado.equipamentos.push({ _id: novoId('eq'), ativo: true, ...dados });
+  }
+  salvarEstado(estado);
+  return estado.equipamentos;
+}
+
+export async function removerEquipamentoAgua(id) {
+  if (!aguaDemoMode) return (await api.delete(`/agua/financeiro/equipamentos/${id}`)).data;
+  const estado = lerEstado();
+  estado.equipamentos = (estado.equipamentos || []).filter((e) => e._id !== id);
+  salvarEstado(estado);
+  return { ok: true };
+}
+
+// ---------- Master (demonstração nesta sessão; real via /agua-plataforma) ----------
+export async function salvarTenantMaster(tenant) {
+  if (!aguaDemoMode) {
+    // Real: admin_plataforma provisiona/atualiza; senha master é a do login
+    // da plataforma (variável de ambiente no servidor), nunca desta tela.
+    if (tenant.id && !String(tenant.id).startsWith('tenant-')) {
+      return (await api.patch(`/agua-plataforma/tenants/${tenant.id}/modulos`, {
+        modulos: tenant.modulos, modelo: tenant.modelo,
+        branding: { name: tenant.nome, themeColor: tenant.cor },
+      })).data;
+    }
+    return (await api.post('/agua-plataforma/tenants', {
+      nome: tenant.nome, slug: tenant.slug, telefone: tenant.telefone, endereco: tenant.endereco,
+      modelo: tenant.modelo, modulos: tenant.modulos,
+      branding: { name: tenant.nome, themeColor: tenant.cor },
+      dono: { username: tenant.donoUsername, password: tenant.donoSenha },
+    })).data;
+  }
+  const estado = lerEstado();
+  estado.masterTenants = estado.masterTenants || [];
+  const salvo = { ...tenant, id: tenant.id || novoId('tenant') };
+  const indice = estado.masterTenants.findIndex((t) => t.id === salvo.id);
+  if (indice >= 0) estado.masterTenants[indice] = salvo;
+  else estado.masterTenants.push(salvo);
+  salvarEstado(estado);
+  return salvo;
+}
+
+/** Aplica a cara montada pelo Master na loja da demonstração. */
+export async function aplicarTenantMaster(tenant) {
+  if (!aguaDemoMode) throw new Error('Aplicar é salvar no Master; o cliente vê ao entrar na loja dele.');
+  const estado = lerEstado();
+  estado.config = {
+    ...estado.config,
+    razaoSocial: tenant.nome,
+    modulos: { ...tenant.modulos },
+    branding: { ...estado.config.branding, name: tenant.nome, themeColor: tenant.cor || estado.config.branding.themeColor },
+  };
   salvarEstado(estado);
   return estado.config;
 }

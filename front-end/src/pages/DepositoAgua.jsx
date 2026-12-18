@@ -1,21 +1,27 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CATALOGO_MODULOS, normalizarModulos, publicarModulos } from '../config/modulosComercio.js';
+import MasterPlataforma from './MasterPlataforma.jsx';
+import { EQUIPAMENTOS_SUGERIDOS, calcularEnergiaEquipamento } from '../services/custoEnergia.js';
 import {
   aguaDemoMode, carregarAgua, registrarVendaAgua, salvarProdutoAgua,
   importarXmlCompraAgua, salvarClienteAgua, ajustarEstoqueAgua, baixarFiadoAgua,
   textoLembreteFiado, processarLoteFiscalAgua, cancelarFiscalAgua,
   salvarCustoFixoAgua, removerCustoFixoAgua, simularPrecoAgua, salvarConfigAgua,
   conferirCaderninhoAgua, confirmarCaderninhoAgua,
+  marcarVendaEntregueAgua, cancelarVendaAgua,
+  salvarEquipamentoAgua, removerEquipamentoAgua,
+  salvarTenantMaster, aplicarTenantMaster,
 } from '../services/aguaApi.js';
 import './DepositoAgua.css';
 
 const brl = (v) => `R$ ${(Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const dataBr = (iso) => (iso ? new Date(iso).toLocaleDateString('pt-BR') : '—');
 const ABAS = [
-  ['dashboard', 'Início'], ['venda', 'Vender / entregar'], ['produtos', 'Produtos'],
-  ['clientes', 'Clientes'], ['estoque', 'Estoque'], ['fiado', 'Fiado'],
-  ['fiscal', 'Notas fiscais'], ['financeiro', 'Dinheiro do mês'], ['caderninho', 'Sair do caderninho'], ['config', 'Configurações'],
+  ['dashboard', 'Início'], ['venda', 'Vender / entregar'], ['acompanhamento', 'Acompanhamento'],
+  ['produtos', 'Produtos'], ['clientes', 'Clientes'], ['estoque', 'Estoque'], ['fiado', 'Fiado'],
+  ['fiscal', 'Notas fiscais'], ['financeiro', 'Dinheiro do mês'], ['caderninho', 'Sair do caderninho'],
+  ['config', 'Configurações'], ['master', 'Master'],
 ];
 
 function baixarArquivo(nome, conteudo, tipo = 'application/xml') {
@@ -41,6 +47,9 @@ export default function DepositoAgua() {
   const [lembrete, setLembrete] = useState('');
   const [caderninho, setCaderninho] = useState({ clientesTexto: '', fiadoTexto: '', estoqueTexto: '', custosTexto: '' });
   const [previaCaderninho, setPreviaCaderninho] = useState(null);
+  const [periodoVendas, setPeriodoVendas] = useState('hoje');
+  const [vendaDetalhe, setVendaDetalhe] = useState(null);
+  const [equipForm, setEquipForm] = useState({ nome: 'Fritadeira elétrica', potenciaW: 3000, horasDia: 6, diasMes: 26, tarifaKwh: 0.85 });
 
   const recarregar = useCallback(async () => {
     try {
@@ -122,7 +131,7 @@ export default function DepositoAgua() {
     return <main className="agua"><h1>Depósito de Água</h1>{erro ? <p className="erro">{erro}</p> : <p>Carregando…</p>}</main>;
   }
 
-  const { dashboard: d, produtos, clientes, vendas, fiados, fiscal, custosFixos, financeiro: f, config, diagnostico } = dados;
+  const { dashboard: d, produtos, clientes, vendas, fiados, fiscal, custosFixos, equipamentos = [], masterTenants = [], financeiro: f, config, diagnostico } = dados;
   const produtoVenda = produtos.find((p) => p._id === venda.produtoId);
   const simulacao = simularPrecoAgua(simulador);
 
@@ -144,7 +153,7 @@ export default function DepositoAgua() {
         </div>
       )}
       <nav className="abas" aria-label="Seções do depósito de água">
-        {ABAS.filter(([id]) => (id !== 'fiado' || config.modulos?.fiado !== false) && (id !== 'fiscal' || config.modulos?.fiscalNfe !== false)).map(([id, rotulo]) => (
+        {ABAS.filter(([id]) => (id !== 'fiado' || config.modulos?.fiado) && (id !== 'fiscal' || config.modulos?.fiscalNfe) && (id !== 'master' || aguaDemoMode)).map(([id, rotulo]) => (
           <button key={id} type="button" className={aba === id ? 'ativa' : ''} onClick={() => setAba(id)}>{rotulo}</button>
         ))}
       </nav>
@@ -171,6 +180,11 @@ export default function DepositoAgua() {
             <div className="cartao"><div className="rotulo">Galões cheios no depósito</div><div className="valor">{d.estoqueCheios}</div><div className="detalhe">{d.estoqueVazios} vazios esperando troca</div></div>
             <div className="cartao"><div className="rotulo">Vasilhames na rua</div><div className="valor">{d.vasilhameNaRua}</div><div className="detalhe">Galões seus na casa dos clientes</div></div>
             <div className="cartao"><div className="rotulo">Fiado em aberto</div><div className="valor">{brl(d.fiadoAberto)}</div></div>
+            <button type="button" className="cartao cartao-botao" onClick={() => setAba('acompanhamento')}>
+              <div className="rotulo">Acompanhamento de vendas</div>
+              <div className="valor">{vendas.filter((v) => v.statusEntrega === 'a_entregar').length} a entregar</div>
+              <div className="detalhe">Toque para ver as vendas de hoje</div>
+            </button>
             <div className="cartao">
               <div className="rotulo">Teto do MEI no ano ({brl(d.tetoMei.anual)})</div>
               <div className="valor">{d.tetoMei.percentual}%</div>
@@ -243,6 +257,70 @@ export default function DepositoAgua() {
           </table></div>
         </section>
       )}
+
+
+      {aba === 'acompanhamento' && (() => {
+        const agora = new Date();
+        const noPeriodo = (v) => {
+          const data = new Date(v.entregueEm);
+          if (periodoVendas === 'hoje') return data.toDateString() === agora.toDateString();
+          if (periodoVendas === 'semana') return agora - data <= 7 * 86400000;
+          return data.getMonth() === agora.getMonth() && data.getFullYear() === agora.getFullYear();
+        };
+        const lista = vendas.filter(noPeriodo);
+        const pendentes = vendas.filter((v) => v.statusEntrega === 'a_entregar');
+        const fiadoVencendo = fiados.filter((fi) => fi.status !== 'pago'
+          && new Date(fi.vencimento) <= new Date(agora.getTime() + 7 * 86400000));
+        const rotuloStatus = { entregue: 'Entregue', a_entregar: 'A entregar', cancelada: 'Cancelada' };
+        const rotuloPagamento = { pix: 'Pix', dinheiro: 'Dinheiro', cartao: 'Cartão', fiado: 'Fiado' };
+        return (
+          <section className="painel" aria-label="Acompanhamento de vendas">
+            <h2>Acompanhamento de vendas</h2>
+            <p className="sub">Quem comprou, o que saiu, o que falta entregar e o que já foi pago.</p>
+            <div className="grade">
+              <div className="cartao"><div className="rotulo">Falta entregar</div><div className="valor">{pendentes.length}</div><div className="detalhe">{brl(pendentes.reduce((s, v) => s + v.total, 0))} em vendas pendentes</div></div>
+              <div className="cartao"><div className="rotulo">Fiado vencendo (7 dias)</div><div className="valor">{brl(fiadoVencendo.reduce((s, fi) => s + (fi.valor - fi.valorPago), 0))}</div><div className="detalhe">{fiadoVencendo.length} conta(s) para cobrar</div></div>
+              <div className="cartao"><div className="rotulo">Vendido no período</div><div className="valor">{brl(lista.filter((v) => v.statusEntrega !== 'cancelada').reduce((s, v) => s + v.total, 0))}</div><div className="detalhe">{lista.length} venda(s)</div></div>
+            </div>
+            <div className="abas" role="group" aria-label="Período das vendas" style={{ marginTop: 14 }}>
+              {[['hoje', 'Hoje'], ['semana', 'Semana'], ['mes', 'Mês']].map(([id, rotulo]) => (
+                <button key={id} type="button" className={periodoVendas === id ? 'ativa' : ''} onClick={() => setPeriodoVendas(id)}>{rotulo}</button>
+              ))}
+            </div>
+            <ul className="fila-fiscal">
+              {lista.map((v) => (
+                <li className="fiscal-item" key={v._id}>
+                  <div className="fiscal-topo">
+                    <strong>{v.clienteNome || 'Cliente'} · {brl(v.total)}</strong>
+                    <span className="fiscal-status">{rotuloStatus[v.statusEntrega] || 'Entregue'}</span>
+                  </div>
+                  <div className="detalhe">
+                    {new Date(v.entregueEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                    {' · '}{v.quantidade}× {v.produtoNome || 'produto'} · {rotuloPagamento[v.formaPagamento] || v.formaPagamento}
+                  </div>
+                  <div className="acoes" style={{ flexWrap: 'wrap' }}>
+                    <button type="button" className="botao secundario" onClick={() => setVendaDetalhe(vendaDetalhe?._id === v._id ? null : v)}>Detalhe</button>
+                    {v.statusEntrega === 'a_entregar' && (
+                      <button type="button" className="botao" onClick={() => executar(() => marcarVendaEntregueAgua(v._id), 'Venda marcada como entregue.')}>Entreguei</button>
+                    )}
+                    {v.statusEntrega !== 'cancelada' && (
+                      <button type="button" className="botao perigo" onClick={() => executar(() => cancelarVendaAgua(v._id), 'Venda cancelada e estoque devolvido.')}>Cancelar venda</button>
+                    )}
+                  </div>
+                  {vendaDetalhe?._id === v._id && (
+                    <div className="detalhe" style={{ marginTop: 8 }}>
+                      {v.quantidade} × {brl(v.precoUnitario)} = {brl(v.total)} · vazios recolhidos: {v.vaziosRecolhidos}
+                      {' · '}pagamento: {rotuloPagamento[v.formaPagamento] || v.formaPagamento}
+                      {' · '}situação: {rotuloStatus[v.statusEntrega] || 'Entregue'}
+                    </div>
+                  )}
+                </li>
+              ))}
+              {lista.length === 0 && <li className="fiscal-item">Nenhuma venda neste período.</li>}
+            </ul>
+          </section>
+        );
+      })()}
 
       {aba === 'produtos' && (
         <>
@@ -488,6 +566,76 @@ export default function DepositoAgua() {
             </form>
           </section>
 
+
+          {config.modulos?.auxiliaresCusto && (
+            <section className="painel" aria-label="Auxiliar de custo de energia">
+              <h2>Auxiliar de custo: energia dos equipamentos</h2>
+              <p className="sub">
+                Fritadeira, geladeira e estufa gastam todo mês — aqui esse gasto entra sozinho
+                nas contas fixas e na conta do mês.
+                {f.energia?.custoMes > 0 && <> Hoje: <strong>{brl(f.energia.custoMes)}/mês</strong> ({f.energia.kwhMes} kWh)
+                {f.energia.custoPorVenda != null && <>, ou {brl(f.energia.custoPorVenda)} por venda do mês</>}.</>}
+              </p>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', minHeight: 48 }}>
+                <input
+                  type="checkbox"
+                  checked={config.widgetsAuxiliares?.energia !== false}
+                  onChange={(e) => executar(
+                    () => salvarConfigAgua({ widgetsAuxiliares: { energia: e.target.checked } }),
+                    e.target.checked ? 'Widget de energia ligado.' : 'Widget de energia desligado.',
+                  )}
+                />
+                Usar o widget de energia na conta do mês
+              </label>
+              <ul className="fila-fiscal">
+                {equipamentos.map((eq) => {
+                  const calc = calcularEnergiaEquipamento(eq);
+                  return (
+                    <li className="fiscal-item" key={eq._id}>
+                      <div className="fiscal-topo">
+                        <strong>{eq.nome} · {brl(calc.custoMes)}/mês</strong>
+                        <span className="fiscal-status">{calc.kwhMes} kWh/mês</span>
+                      </div>
+                      <div className="detalhe">
+                        {eq.potenciaW} W · {eq.horasDia}h por dia · {eq.diasMes} dias/mês · tarifa {brl(eq.tarifaKwh)}/kWh
+                      </div>
+                      <div className="acoes">
+                        <button type="button" className="botao perigo" onClick={() => executar(() => removerEquipamentoAgua(eq._id), 'Equipamento removido.')}>Remover</button>
+                      </div>
+                    </li>
+                  );
+                })}
+                {equipamentos.length === 0 && <li className="fiscal-item">Nenhum equipamento cadastrado ainda.</li>}
+              </ul>
+              <form onSubmit={(e) => { e.preventDefault(); executar(() => salvarEquipamentoAgua({
+                nome: equipForm.nome, potenciaW: Number(equipForm.potenciaW),
+                horasDia: Number(equipForm.horasDia), diasMes: Number(equipForm.diasMes),
+                tarifaKwh: Number(equipForm.tarifaKwh),
+              }), 'Equipamento cadastrado e somado no custo do mês.'); }}>
+                <div className="campos">
+                  <label>Equipamento
+                    <select value={equipForm.nome} onChange={(e) => {
+                      const sugerido = EQUIPAMENTOS_SUGERIDOS.find((s) => s.nome === e.target.value);
+                      setEquipForm({ ...equipForm, nome: e.target.value, ...(sugerido || {}) });
+                    }}>
+                      {EQUIPAMENTOS_SUGERIDOS.map((s) => <option key={s.nome} value={s.nome}>{s.nome}</option>)}
+                    </select>
+                  </label>
+                  <label>Potência (W)<input type="number" min="1" value={equipForm.potenciaW} onChange={(e) => setEquipForm({ ...equipForm, potenciaW: e.target.value })} required /></label>
+                  <label>Horas ligada por dia<input type="number" step="0.5" min="0" max="24" value={equipForm.horasDia} onChange={(e) => setEquipForm({ ...equipForm, horasDia: e.target.value })} required /></label>
+                  <label>Dias no mês<input type="number" min="0" max="31" value={equipForm.diasMes} onChange={(e) => setEquipForm({ ...equipForm, diasMes: e.target.value })} required /></label>
+                  <label>Tarifa (R$/kWh)<input type="number" step="0.01" min="0" value={equipForm.tarifaKwh} onChange={(e) => setEquipForm({ ...equipForm, tarifaKwh: e.target.value })} required /></label>
+                </div>
+                <p>
+                  Conta: {equipForm.potenciaW} W × {equipForm.horasDia}h × {equipForm.diasMes} dias
+                  {' = '}<strong>{calcularEnergiaEquipamento(equipForm).kwhMes} kWh/mês</strong>
+                  {' = '}<strong>{brl(calcularEnergiaEquipamento(equipForm).custoMes)}/mês</strong>
+                </p>
+                <div className="acoes"><button className="botao" type="submit">Adicionar equipamento</button></div>
+              </form>
+            </section>
+          )}
+
           <section className="painel">
             <h2>Se o fornecedor aumentar, qual preço cobrar?</h2>
             <div className="campos" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12 }}>
@@ -590,33 +738,23 @@ export default function DepositoAgua() {
             </div>
             <div className="acoes"><button className="botao" type="submit">Salvar configurações</button></div>
           </form>
-          <h2 style={{ marginTop: 24 }}>Módulos</h2>
+          <h2 style={{ marginTop: 24 }}>O que entra no seu PDV</h2>
           <p className="sub">
-            Sua loja está na versão enxuta, de venda direta e poucos produtos.
-            Ligue só o que você usa — o que estiver desligado some do menu.
+            Quem monta o PDV da sua loja é o Master (Fox Tail), conforme o que você contratou.
+            Para colocar ou tirar alguma função, fale com a Fox Tail.
           </p>
           <div className="modulos-lista">
             {CATALOGO_MODULOS.map((modulo) => {
-              const ligados = normalizarModulos(config.modulos);
-              const ligado = ligados[modulo.id];
+              const ligado = normalizarModulos(config.modulos)[modulo.id];
               return (
                 <div className="modulo-linha" key={modulo.id}>
                   <div className="modulo-texto">
                     <strong>{modulo.label}</strong>
                     <span>{modulo.descricao}</span>
                   </div>
-                  <button
-                    type="button"
-                    className={ligado ? 'modulo-toggle ligado' : 'modulo-toggle'}
-                    aria-pressed={ligado}
-                    aria-label={`${ligado ? 'Desligar' : 'Ligar'} módulo ${modulo.label}`}
-                    onClick={() => executar(
-                      () => salvarConfigAgua({ modulos: { ...ligados, [modulo.id]: !ligado } }),
-                      `Módulo ${modulo.label} ${ligado ? 'desligado' : 'ligado'}.`,
-                    )}
-                  >
-                    {ligado ? 'Ligado' : 'Desligado'}
-                  </button>
+                  <span className={ligado ? 'modulo-toggle ligado modulo-selo' : 'modulo-toggle modulo-selo'}>
+                    {ligado ? 'Entra' : 'Não entra'}
+                  </span>
                 </div>
               );
             })}
@@ -631,6 +769,20 @@ export default function DepositoAgua() {
             Senha do gov.br também nunca é pedida ou guardada aqui.
           </p>
         </section>
+      )}
+      {aba === 'master' && aguaDemoMode && (
+        <MasterPlataforma
+          tenants={masterTenants}
+          demo={aguaDemoMode}
+          onSalvar={async (tenant, depois) => {
+            const salvo = await executar(() => salvarTenantMaster(tenant), `Loja ${tenant.nome} salva pelo Master.`);
+            if (salvo && depois) depois(salvo);
+          }}
+          onAplicar={async (tenant) => {
+            await executar(() => aplicarTenantMaster(tenant), `Cara do cliente aplicada: ${tenant.nome}. Veja o menu e as abas.`);
+            setAba('dashboard');
+          }}
+        />
       )}
     </main>
   );

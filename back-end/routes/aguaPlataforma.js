@@ -17,14 +17,26 @@ const Configuracoes = require('../models/Configuracoes');
 const { AguaConfig } = require('../models/Agua');
 const { runWithTenant } = require('../utils/tenantContext');
 const { resolverBancoTenant, modulosAtivos, MODULOS, MODULOS_PADRAO } = require('../utils/tenantDb');
+const {
+  CATALOGO, validarModulos, resolverDependencias, modulosDoModelo, rotuloModulo,
+} = require('../utils/catalogoModulos');
 
 const router = express.Router();
 
-function sanitizarModulos(entrada = {}, ramo) {
+/**
+ * Monta os módulos do tenant do jeito do Master: parte do modelo pronto (ou
+ * do padrão), aplica os ajustes e FECHA as dependências — estado inválido
+ * nunca é gravado. Devolve também o que foi ligado junto, para avisar.
+ */
+function sanitizarModulos(entrada = {}, ramo, modelo) {
+  const base = modelo ? modulosDoModelo(modelo) : { ...MODULOS_PADRAO };
   const modulos = {};
-  MODULOS.forEach((m) => { modulos[m] = entrada[m] !== undefined ? Boolean(entrada[m]) : MODULOS_PADRAO[m]; });
-  if (ramo === 'deposito_agua' && entrada.aguaVasilhame === undefined) modulos.aguaVasilhame = true;
-  return modulos;
+  MODULOS.forEach((m) => { modulos[m] = entrada[m] !== undefined ? Boolean(entrada[m]) : base[m]; });
+  if (ramo === 'deposito_agua' && entrada.aguaVasilhame === undefined && !modelo) modulos.aguaVasilhame = true;
+  const resolvido = resolverDependencias(modulos);
+  const erros = validarModulos(resolvido.modulos);
+  if (erros.length) throw Object.assign(new Error(erros.join(' ')), { status: 422 });
+  return resolvido;
 }
 
 function resumoTenant(tenant) {
@@ -36,6 +48,7 @@ function resumoTenant(tenant) {
       themeColor: tenant.corPrimaria || '',
     },
     modulos: modulosAtivos(tenant),
+    modeloTenant: tenant.modeloTenant || '',
     banco: resolverBancoTenant(tenant),
   };
 }
@@ -81,6 +94,11 @@ router.get('/manifest', async (req, res, next) => {
 
 router.use(auth, auth.allowRoles('admin_plataforma'));
 
+// Catálogo + modelos prontos para a tela Master montar cada tenant.
+router.get('/catalogo', (req, res) => {
+  res.json({ nucleo: CATALOGO.nucleo, modulos: CATALOGO.modulos, modelos: CATALOGO.modelos });
+});
+
 router.get('/tenants', async (req, res, next) => {
   try {
     const tenants = await Tenant.find().sort({ nome: 1 }).lean();
@@ -91,16 +109,17 @@ router.get('/tenants', async (req, res, next) => {
 /** Provisiona vendedor: empresa + login do dono + marca + módulos + config inicial. */
 router.post('/tenants', async (req, res, next) => {
   try {
-    const { nome, slug, telefone, endereco, ramo = 'comercio_geral', dono, branding = {}, modulos } = req.body || {};
+    const { nome, slug, telefone, endereco, ramo = 'comercio_geral', dono, branding = {}, modulos, modelo } = req.body || {};
     if (!nome?.trim() || !slug?.trim() || !telefone?.trim() || !endereco?.trim()) {
       return res.status(400).json({ msg: 'Nome, slug, telefone e endereço da loja são obrigatórios.' });
     }
     if (!dono?.username?.trim() || !dono?.password) {
       return res.status(400).json({ msg: 'Login do dono (username e senha inicial) é obrigatório.' });
     }
+    const montagem = sanitizarModulos(modulos, ramo, modelo);
     const tenant = await Tenant.create({
       nome: nome.trim(), slug: slug.trim().toLowerCase(), telefone: telefone.trim(),
-      endereco: endereco.trim(), ramo, modulos: sanitizarModulos(modulos, ramo),
+      endereco: endereco.trim(), ramo, modulos: montagem.modulos, modeloTenant: modelo || '',
       appName: branding.name || nome.trim(), logoUrl: branding.logoUrl || '',
       corPrimaria: branding.themeColor || '#14666b',
     });
@@ -118,7 +137,11 @@ router.post('/tenants', async (req, res, next) => {
       });
       await AguaConfig.create({ razaoSocial: nome.trim(), ramo });
     });
-    res.status(201).json({ tenant: resumoTenant(tenant.toObject()), dono: { id: usuarioDono._id, username: usuarioDono.username, role: usuarioDono.role } });
+    res.status(201).json({
+      tenant: resumoTenant(tenant.toObject()),
+      dono: { id: usuarioDono._id, username: usuarioDono.username, role: usuarioDono.role },
+      avisos: montagem.ligadosJunto.map((id) => `${rotuloModulo(id)} foi ligado junto por dependência.`),
+    });
   } catch (e) {
     if (e.code === 11000) return res.status(409).json({ msg: 'Slug ou usuário já existe.' });
     next(e);
@@ -129,14 +152,21 @@ router.patch('/tenants/:id/modulos', async (req, res, next) => {
   try {
     const tenant = await Tenant.findById(req.params.id);
     if (!tenant) return res.status(404).json({ msg: 'Loja não encontrada.' });
-    tenant.modulos = sanitizarModulos({ ...modulosAtivos(tenant.toObject()), ...(req.body?.modulos || {}) }, tenant.ramo);
+    const montagem = req.body?.modelo
+      ? sanitizarModulos(req.body?.modulos || {}, tenant.ramo, req.body.modelo)
+      : sanitizarModulos({ ...modulosAtivos(tenant.toObject()), ...(req.body?.modulos || {}) }, tenant.ramo);
+    tenant.modulos = montagem.modulos;
+    if (req.body?.modelo) tenant.modeloTenant = req.body.modelo;
     if (req.body?.branding) {
       if (req.body.branding.name) tenant.appName = req.body.branding.name;
       if (req.body.branding.logoUrl !== undefined) tenant.logoUrl = req.body.branding.logoUrl;
       if (req.body.branding.themeColor) tenant.corPrimaria = req.body.branding.themeColor;
     }
     await tenant.save();
-    res.json(resumoTenant(tenant.toObject()));
+    res.json({
+      ...resumoTenant(tenant.toObject()),
+      avisos: montagem.ligadosJunto.map((id) => `${rotuloModulo(id)} foi ligado junto por dependência.`),
+    });
   } catch (e) { next(e); }
 });
 

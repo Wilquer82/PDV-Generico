@@ -49,16 +49,11 @@ async function conectarTenant(tenant, env = process.env) {
  * Cara enxuta do comércio simples: recursos do PDV genérico
  * (comandas, mesas, delivery, cardápio, cozinha, produção, reservas,
  * gestão avançada) nascem DESLIGADOS e o dono liga em Configurações. */
-const MODULOS = [
-  'aguaVasilhame', 'fiscalNfe', 'fiado', 'entrega',
-  'comandas', 'mesas', 'delivery', 'cardapio', 'cozinha',
-  'producao', 'reservas', 'gestaoAvancada',
-];
-const MODULOS_PADRAO = {
-  aguaVasilhame: false, fiscalNfe: true, fiado: true, entrega: true,
-  comandas: false, mesas: false, delivery: false, cardapio: false,
-  cozinha: false, producao: false, reservas: false, gestaoAvancada: false,
-};
+const { IDS_MODULOS, MODULOS_PADRAO: PADRAO_CATALOGO } = require('./catalogoModulos');
+const MODULOS = IDS_MODULOS;
+// Sem tenant gravado, o padrão do servidor não presume água; o resto segue
+// o padrão enxuto do catálogo.
+const MODULOS_PADRAO = { ...PADRAO_CATALOGO, aguaVasilhame: false };
 
 function modulosAtivos(tenant) {
   const gravados = tenant?.modulos || {};

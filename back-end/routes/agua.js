@@ -10,8 +10,9 @@ const mongoose = require('mongoose');
 const auth = require('../middleware/auth');
 const {
   AguaProduto, AguaCliente, AguaVenda, AguaFiado,
-  AguaFiscalDoc, AguaConfig, AguaCustoFixo, AguaMovimento,
+  AguaFiscalDoc, AguaConfig, AguaCustoFixo, AguaMovimento, AguaEquipamento,
 } = require('../models/Agua');
+const { resumirEnergia } = require('../utils/custoEnergia');
 const {
   aplicarVenda, parseXmlCompra, classificarFiscal, calcularFinanceiro,
   simularPreco, montarXmlNFe, round2, parseCaderninho,
@@ -37,6 +38,8 @@ function exigirModulo(modulo, rotulo) {
 const idValido = (id) => mongoose.isValidObjectId(id);
 router.use('/fiado', exigirModulo('fiado', 'fiado'));
 router.use('/fiscal', exigirModulo('fiscalNfe', 'fiscal NF-e'));
+router.use('/produtos/importar-xml', exigirModulo('comprasXml', 'compras por XML'));
+router.use('/financeiro/equipamentos', exigirModulo('auxiliaresCusto', 'auxiliares de custo'));
 const erro = (res, status, msg) => res.status(status).json({ msg });
 
 async function obterConfig() {
@@ -203,7 +206,7 @@ router.get('/clientes/:id/historico', async (req, res, next) => {
 // ---------- Venda / entrega ----------
 router.post('/vendas', async (req, res, next) => {
   try {
-    const { clienteId, produtoId, quantidade, vaziosRecolhidos = 0, formaPagamento = 'pix', precoUnitario } = req.body || {};
+    const { clienteId, produtoId, quantidade, vaziosRecolhidos = 0, formaPagamento = 'pix', precoUnitario, statusEntrega = 'entregue' } = req.body || {};
     if (!idValido(clienteId) || !idValido(produtoId)) return erro(res, 400, 'Cliente e produto são obrigatórios.');
     if (!['pix', 'dinheiro', 'cartao', 'fiado'].includes(formaPagamento)) return erro(res, 400, 'Forma de pagamento inválida.');
     const [cliente, produto, config] = await Promise.all([
@@ -231,6 +234,7 @@ router.post('/vendas', async (req, res, next) => {
     const venda = await AguaVenda.create({
       clienteId, produtoId, quantidade: Number(quantidade),
       vaziosRecolhidos: Number(vaziosRecolhidos), precoUnitario: preco, total, formaPagamento,
+      statusEntrega: statusEntrega === 'a_entregar' ? 'a_entregar' : 'entregue',
     });
     await AguaMovimento.create({
       produtoId, tipo: 'venda', cheiosDelta: -Number(quantidade), vaziosDelta: Number(vaziosRecolhidos),
@@ -260,11 +264,72 @@ router.post('/vendas', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Acompanhamento de vendas é NÚCLEO: sempre acessível, sem módulo.
 router.get('/vendas', async (req, res, next) => {
   try {
-    const vendas = await AguaVenda.find().sort({ entregueEm: -1 }).limit(100)
+    const filtro = {};
+    const periodo = req.query.periodo;
+    if (periodo === 'hoje') filtro.entregueEm = { $gte: inicioDoDia() };
+    else if (periodo === 'semana') filtro.entregueEm = { $gte: new Date(Date.now() - 7 * 86400000) };
+    else if (periodo === 'mes') filtro.entregueEm = { $gte: inicioDoMes() };
+    const vendas = await AguaVenda.find(filtro).sort({ entregueEm: -1 }).limit(500)
       .populate('clienteId', 'nome tipoPessoa').populate('produtoId', 'nome').lean();
     res.json(vendas);
+  } catch (e) { next(e); }
+});
+
+router.patch('/vendas/:id/entregue', async (req, res, next) => {
+  try {
+    if (!idValido(req.params.id)) return erro(res, 400, 'ID inválido.');
+    const venda = await AguaVenda.findById(req.params.id);
+    if (!venda) return erro(res, 404, 'Venda não encontrada.');
+    if (venda.statusEntrega === 'cancelada') return erro(res, 422, 'Venda cancelada não pode ser entregue.');
+    venda.statusEntrega = 'entregue';
+    venda.entregueEm = new Date();
+    await venda.save();
+    res.json(venda);
+  } catch (e) { next(e); }
+});
+
+router.post('/vendas/:id/cancelar', async (req, res, next) => {
+  try {
+    if (!idValido(req.params.id)) return erro(res, 400, 'ID inválido.');
+    const venda = await AguaVenda.findById(req.params.id);
+    if (!venda) return erro(res, 404, 'Venda não encontrada.');
+    if (venda.statusEntrega === 'cancelada') return erro(res, 422, 'Venda já cancelada.');
+    const fiado = await AguaFiado.findOne({ vendaId: venda._id });
+    if (fiado && fiado.valorPago > 0) return erro(res, 422, 'Fiado desta venda já tem baixa; acerte o fiado antes de cancelar.');
+    const [produto, cliente] = await Promise.all([
+      AguaProduto.findById(venda.produtoId), AguaCliente.findById(venda.clienteId),
+    ]);
+    if (produto) {
+      produto.estoqueCheios += venda.quantidade;
+      produto.estoqueVazios = Math.max(0, produto.estoqueVazios - venda.vaziosRecolhidos);
+      await produto.save();
+    }
+    if (cliente) {
+      cliente.saldoVasilhame = Math.max(0, cliente.saldoVasilhame - venda.quantidade + venda.vaziosRecolhidos);
+      await cliente.save();
+    }
+    await AguaMovimento.create({
+      produtoId: venda.produtoId, tipo: 'ajuste',
+      cheiosDelta: venda.quantidade, vaziosDelta: -venda.vaziosRecolhidos,
+      motivo: 'Cancelamento de venda', referencia: String(venda._id),
+    });
+    if (fiado) await fiado.deleteOne();
+    // Fila fiscal pendente acompanha o cancelamento.
+    const docs = await AguaFiscalDoc.find({ vendaIds: venda._id, status: 'pendente' });
+    for (const doc of docs) {
+      doc.vendaIds = doc.vendaIds.filter((id) => String(id) !== String(venda._id));
+      doc.quantidadeVendas = Math.max(0, doc.quantidadeVendas - 1);
+      doc.valorTotal = round2(doc.valorTotal - venda.total);
+      if (doc.tipo === 'nfe55' && doc.vendaIds.length === 0) doc.status = 'cancelada';
+      await doc.save();
+    }
+    venda.statusEntrega = 'cancelada';
+    venda.canceladaEm = new Date();
+    await venda.save();
+    res.json(venda);
   } catch (e) { next(e); }
 });
 
@@ -538,17 +603,20 @@ router.delete('/financeiro/custos-fixos/:id', async (req, res, next) => {
 
 router.get('/financeiro/resumo', async (req, res, next) => {
   try {
-    const [config, custos, produtos, vendasMes, fiados, clientes, movimentosCompra] = await Promise.all([
-      obterConfig(),
+    const config = await obterConfig();
+    const [custos, produtos, vendasMes, fiados, clientes, movimentosCompra, equipamentos] = await Promise.all([
       AguaCustoFixo.find({ ativo: true }).lean(),
       AguaProduto.find({ ativo: true }).lean(),
       AguaVenda.find({ entregueEm: { $gte: inicioDoMes() } }).lean(),
       AguaFiado.find({ status: { $ne: 'pago' } }).lean(),
       AguaCliente.find({ ativo: true }).lean(),
       AguaMovimento.find({ tipo: 'entrada_compra', createdAt: { $gte: inicioDoMes() } }).lean(),
+      moduloAtivo(req.tenant, 'auxiliaresCusto') && config.widgetsAuxiliares?.energia !== false
+        ? AguaEquipamento.find({ ativo: true }).lean() : Promise.resolve([]),
     ]);
     const produtoPrincipal = produtos[0] || { preco: config.precoPadrao, custo: 0, estoqueCheios: 0 };
-    const custosFixosMes = round2(custos.reduce((s, c) => s + c.valorMensal, 0));
+    const energia = resumirEnergia(equipamentos, vendasMes.filter((v) => v.statusEntrega !== 'cancelada').length);
+    const custosFixosMes = round2(custos.reduce((s, c) => s + c.valorMensal, 0) + energia.custoMes);
     const recebimentosMes = round2(vendasMes.filter((v) => v.formaPagamento !== 'fiado').reduce((s, v) => s + v.total, 0));
     const comprasMes = round2(movimentosCompra.reduce((s, m) => s + m.cheiosDelta * (produtoPrincipal.custo || 0), 0));
     const galoesMes = vendasMes.reduce((s, v) => s + v.quantidade, 0);
@@ -568,7 +636,47 @@ router.get('/financeiro/resumo', async (req, res, next) => {
       prazoFornecedorDias: config.prazoFornecedorDias,
       vendasDiaValor: round2(vendasMes.reduce((s, v) => s + v.total, 0) / diasMes),
     });
-    res.json({ custosFixosMes, recebimentosMes, comprasMes, galoesMes, ...resumo });
+    res.json({ custosFixosMes, recebimentosMes, comprasMes, galoesMes, energia, ...resumo });
+  } catch (e) { next(e); }
+});
+
+// Auxiliar de energia (módulo auxiliaresCusto, liberado pelo Master).
+router.get('/financeiro/equipamentos', async (req, res, next) => {
+  try { res.json(await AguaEquipamento.find({ ativo: true }).sort({ nome: 1 }).lean()); } catch (e) { next(e); }
+});
+
+router.post('/financeiro/equipamentos', async (req, res, next) => {
+  try {
+    const { nome, potenciaW, horasDia, diasMes, tarifaKwh } = req.body || {};
+    if (!nome?.trim() || !(Number(potenciaW) > 0) || !(Number(horasDia) > 0) || !(Number(diasMes) > 0)) {
+      return erro(res, 400, 'Nome, potência, horas por dia e dias no mês são obrigatórios.');
+    }
+    const config = await obterConfig();
+    res.status(201).json(await AguaEquipamento.create({
+      nome: nome.trim(), potenciaW: Number(potenciaW), horasDia: Number(horasDia),
+      diasMes: Number(diasMes), tarifaKwh: Number(tarifaKwh) > 0 ? Number(tarifaKwh) : config.tarifaKwh,
+    }));
+  } catch (e) { next(e); }
+});
+
+router.patch('/financeiro/equipamentos/:id', async (req, res, next) => {
+  try {
+    if (!idValido(req.params.id)) return erro(res, 400, 'ID inválido.');
+    const equipamento = await AguaEquipamento.findById(req.params.id);
+    if (!equipamento) return erro(res, 404, 'Equipamento não encontrado.');
+    ['nome', 'potenciaW', 'horasDia', 'diasMes', 'tarifaKwh', 'ativo'].forEach((campo) => {
+      if (req.body?.[campo] !== undefined) equipamento[campo] = req.body[campo];
+    });
+    await equipamento.save();
+    res.json(equipamento);
+  } catch (e) { next(e); }
+});
+
+router.delete('/financeiro/equipamentos/:id', async (req, res, next) => {
+  try {
+    if (!idValido(req.params.id)) return erro(res, 400, 'ID inválido.');
+    await AguaEquipamento.findByIdAndUpdate(req.params.id, { ativo: false });
+    res.json({ ok: true });
   } catch (e) { next(e); }
 });
 
@@ -607,15 +715,23 @@ router.patch('/config', async (req, res, next) => {
     ];
     campos.forEach((c) => { if (req.body?.[c] !== undefined) config[c] = req.body[c]; });
     await config.save();
-    // Dono liga/desliga módulos da própria loja (Configurações → Módulos).
-    if (req.body?.modulos && req.tenant) {
-      const atuais = modulosAtivos(req.tenant);
-      MODULOS.forEach((m) => {
-        if (req.body.modulos[m] !== undefined) atuais[m] = Boolean(req.body.modulos[m]);
-      });
-      req.tenant.modulos = atuais;
-      await req.tenant.save();
+    // Módulo quem monta é o Master: tenant não liga/desliga módulo.
+    if (req.body?.modulos) {
+      return erro(res, 403, 'Módulos são configurados pelo Master (Fox Tail). Fale com a Fox Tail para mudar o plano da loja.');
     }
+    // Widget auxiliar já liberado pelo Master: o dono liga/desliga o uso.
+    if (req.body?.widgetsAuxiliares) {
+      if (!moduloAtivo(req.tenant, 'auxiliaresCusto')) {
+        return erro(res, 403, 'Módulo auxiliares de custo não contratado para esta loja. Fale com a Fox Tail.');
+      }
+      config.widgetsAuxiliares = {
+        energia: req.body.widgetsAuxiliares.energia !== undefined
+          ? Boolean(req.body.widgetsAuxiliares.energia)
+          : config.widgetsAuxiliares?.energia !== false,
+      };
+      await config.save();
+    }
+    if (req.body?.tarifaKwh !== undefined) { config.tarifaKwh = Number(req.body.tarifaKwh) || 0; await config.save(); }
     res.json({ ...config.toObject(), modulos: modulosAtivos(req.tenant) });
   } catch (e) { next(e); }
 });

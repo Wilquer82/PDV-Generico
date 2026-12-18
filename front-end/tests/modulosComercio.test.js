@@ -44,3 +44,49 @@ test('rota direta sabe de qual módulo depende', () => {
   assert.equal(moduloLigado(null, 'comandas'), false);
   assert.equal(moduloLigado({ comandas: true }, 'comandas'), true);
 });
+
+import {
+  alternarModulo, validarModulos, modulosDoModelo, previaMenuCliente, NUCLEO,
+} from '../src/config/modulosComercio.js';
+
+test('ligar mesa puxa comanda junto, com aviso', () => {
+  const { modulos, avisos } = alternarModulo({}, 'mesas', true);
+  assert.equal(modulos.mesas, true);
+  assert.equal(modulos.comandas, true);
+  assert.ok(avisos.some((a) => a.includes('Comandas')));
+  assert.deepEqual(validarModulos(modulos), []);
+});
+
+test('desligar comanda derruba mesa, reservas e cozinha sem delivery', () => {
+  const ligado = modulosDoModelo('restaurante');
+  const { modulos, avisos } = alternarModulo({ ...ligado, delivery: false }, 'comandas', false);
+  assert.equal(modulos.mesas, false);
+  assert.equal(modulos.reservas, false);
+  assert.equal(modulos.cozinha, false);
+  assert.ok(avisos.length >= 3);
+  assert.deepEqual(validarModulos(modulos), []);
+});
+
+test('cozinha sobrevive com delivery ligado mesmo sem comanda', () => {
+  const { modulos } = alternarModulo(
+    { comandas: true, cozinha: true, delivery: true }, 'comandas', false,
+  );
+  assert.equal(modulos.cozinha, true);
+  assert.deepEqual(validarModulos(modulos), []);
+});
+
+test('estado inválido é detectado: mesa sem comanda não salva', () => {
+  const erros = validarModulos({ mesas: true, comandas: false });
+  assert.ok(erros.some((e) => e.includes('Mesas')));
+});
+
+test('modelos prontos são válidos e acompanhamento é núcleo', () => {
+  for (const modelo of ['comercio_simples', 'deposito_agua', 'espetaria', 'restaurante', 'mercado']) {
+    assert.deepEqual(validarModulos(modulosDoModelo(modelo)), [], modelo);
+    assert.ok(previaMenuCliente(modulosDoModelo(modelo)).includes('Acompanhamento de vendas'), modelo);
+  }
+  assert.ok(NUCLEO.some((n) => n.id === 'acompanhamentoVendas'));
+  const simples = previaMenuCliente(modulosDoModelo('comercio_simples'));
+  assert.ok(simples.includes('Pedido direto + comprovante'));
+  assert.ok(!simples.includes('Comandas'));
+});

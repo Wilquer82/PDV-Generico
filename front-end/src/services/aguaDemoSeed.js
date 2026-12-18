@@ -7,6 +7,8 @@
  * em NF-e individual. Assim vendas de hoje, fechamento PF/PJ, faturado do
  * mês e a conta do mês fecham entre si em qualquer dia (1, 18 ou 31).
  */
+import { resumirEnergia } from './custoEnergia.js';
+
 const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 
 // Galões por dia de um depósito pequeno, com variação plausível.
@@ -27,7 +29,7 @@ function gerarVendasDoMes(hoje) {
   };
 
   for (let dia = 1; dia <= hoje.getDate(); dia += 1) {
-    const data = new Date(hoje.getFullYear(), hoje.getMonth(), dia, 10);
+    const data = new Date(hoje.getFullYear(), hoje.getMonth(), dia, 9);
     const totalDia = GALOES_POR_DIA[(dia - 1) % GALOES_POR_DIA.length];
     // Empresa compra a cada 3 dias; o restante é consumidor final (PF).
     const galoesPj = dia % 3 === 0 ? 6 : 0;
@@ -38,6 +40,7 @@ function gerarVendasDoMes(hoje) {
         _id: `v-dia-${dia}-pj`, clienteId: 'cli-2', produtoId: 'prod-20',
         quantidade: galoesPj, vaziosRecolhidos: galoesPj - 1, precoUnitario: 13,
         total: round2(galoesPj * 13), formaPagamento: 'pix', entregueEm: data.toISOString(),
+        statusEntrega: 'entregue',
       };
       vendas.push(venda);
       fiscal.push({
@@ -64,7 +67,9 @@ function gerarVendasDoMes(hoje) {
         vaziosRecolhidos: ehFiado ? parte.quantidade - 1 : parte.quantidade,
         precoUnitario: 13, total: round2(parte.quantidade * 13),
         formaPagamento: ehFiado ? 'fiado' : (dia % 4 === 0 && indice === 0 ? 'dinheiro' : 'pix'),
-        entregueEm: data.toISOString(),
+        entregueEm: new Date(hoje.getFullYear(), hoje.getMonth(), dia, indice === 0 ? 11 : 15).toISOString(),
+        // A última venda de hoje ainda está a entregar: acompanhamento mostra.
+        statusEntrega: ehFiado ? 'a_entregar' : 'entregue',
       };
       vendas.push(venda);
       consolidadoPf.vendaIds.push(venda._id);
@@ -99,7 +104,9 @@ export function gerarEstadoDemo(hoje = new Date()) {
       valorReposicaoVasilhame: 25, percentualProlabore: 50,
       reservaGiroAlvo: 2000, reservaGiroAtual: 1700, dasMensal: 80, prazoFornecedorDias: 7,
       ramo: 'deposito_agua',
-      modulos: { aguaVasilhame: true, fiscalNfe: true, fiado: true, entrega: true, comandas: false, mesas: false, delivery: false, cardapio: false, cozinha: false, producao: false, reservas: false, gestaoAvancada: false },
+      modulos: { pedidoDireto: true, aguaVasilhame: true, fiscalNfe: true, fiado: true, entrega: true, comprasXml: true, auxiliaresCusto: true, comandas: false, mesas: false, delivery: false, cardapio: false, cozinha: false, insumos: false, producao: false, reservas: false, usuarios: false, impressoras: false, gestaoAvancada: false },
+      tarifaKwh: 0.85,
+      widgetsAuxiliares: { energia: true },
       branding: { name: 'Águas Exemplo (demonstração)', logoUrl: '', themeColor: '#14666b', tagline: 'Sair do caderninho' },
     },
     produtos: [
@@ -119,6 +126,27 @@ export function gerarEstadoDemo(hoje = new Date()) {
       { _id: 'cf-2', nome: 'Internet e telefone', valorMensal: 120 },
       { _id: 'cf-3', nome: 'Seguro e manutenção do veículo', valorMensal: 240 },
     ],
+    equipamentos: [
+      { _id: 'eq-1', nome: 'Geladeira do depósito', potenciaW: 150, horasDia: 24, diasMes: 30, tarifaKwh: 0.85, ativo: true },
+    ],
+    // Tenants que o Master (demonstração) já montou nesta sessão.
+    masterTenants: [
+      {
+        id: 'tenant-agua', nome: 'Águas Exemplo (demonstração)', dono: 'Dono do depósito (exemplo)',
+        modelo: 'deposito_agua', cor: '#14666b',
+        modulos: { pedidoDireto: true, aguaVasilhame: true, fiscalNfe: true, fiado: true, entrega: true, comprasXml: true, auxiliaresCusto: true },
+      },
+      {
+        id: 'tenant-espetaria', nome: 'Espetaria Exemplo (demonstração)', dono: 'Dona da espetaria (exemplo)',
+        modelo: 'espetaria', cor: '#9a3412',
+        modulos: { pedidoDireto: true, comandas: true, mesas: true, insumos: true, producao: true, auxiliaresCusto: true, fiado: true },
+      },
+      {
+        id: 'tenant-simples', nome: 'Lojinha Simples (demonstração)', dono: 'Dono da lojinha (exemplo)',
+        modelo: 'comercio_simples', cor: '#166534',
+        modulos: { pedidoDireto: true, fiado: true },
+      },
+    ],
     movimentos: [
       // Compra do mês repõe o que vendeu, abatendo o estoque que já havia:
       // estoque inicial (68) + compra − vendas do mês = 48 cheios em estoque.
@@ -135,8 +163,8 @@ export function gerarEstadoDemo(hoje = new Date()) {
 export function montarDashboardDemo(estado, agora = new Date()) {
   const mesmoMes = (iso) => { const d = new Date(iso); return d.getMonth() === agora.getMonth() && d.getFullYear() === agora.getFullYear(); };
   const mesmoDia = (iso) => new Date(iso).toDateString() === agora.toDateString();
-  const vendasMes = estado.vendas.filter((v) => mesmoMes(v.entregueEm));
-  const vendasDia = estado.vendas.filter((v) => mesmoDia(v.entregueEm));
+  const vendasMes = estado.vendas.filter((v) => mesmoMes(v.entregueEm) && v.statusEntrega !== 'cancelada');
+  const vendasDia = estado.vendas.filter((v) => mesmoDia(v.entregueEm) && v.statusEntrega !== 'cancelada');
   const totalAno = round2(estado.vendas.filter((v) => new Date(v.entregueEm).getFullYear() === agora.getFullYear()).reduce((s, v) => s + v.total, 0));
   const fiadosAbertos = estado.fiados.filter((f) => f.status !== 'pago');
   const alertas = [];
@@ -171,8 +199,13 @@ export function montarDashboardDemo(estado, agora = new Date()) {
 
 export function montarFinanceiroDemo(estado, agora = new Date()) {
   const produto = estado.produtos[0] || { preco: estado.config.precoPadrao, custo: 0 };
-  const custosFixosMes = round2(estado.custosFixos.reduce((s, c) => s + c.valorMensal, 0));
+  const vendasAtivasMes = estado.vendas.filter((v) => v.statusEntrega !== 'cancelada' && new Date(v.entregueEm).getMonth() === agora.getMonth());
+  const energia = estado.config.modulos?.auxiliaresCusto && estado.config.widgetsAuxiliares?.energia !== false
+    ? resumirEnergia(estado.equipamentos || [], vendasAtivasMes.length)
+    : { itens: [], kwhMes: 0, custoMes: 0, custoPorVenda: null };
+  const custosFixosMes = round2(estado.custosFixos.reduce((s, c) => s + c.valorMensal, 0) + energia.custoMes);
   const vendasMes = estado.vendas.filter((v) => {
+    if (v.statusEntrega === 'cancelada') return false;
     const d = new Date(v.entregueEm);
     return d.getMonth() === agora.getMonth() && d.getFullYear() === agora.getFullYear();
   });
@@ -208,7 +241,7 @@ export function montarFinanceiroDemo(estado, agora = new Date()) {
   ));
   return {
     contaDoMes,
-    custosFixosMes, recebimentosMes, comprasMes, galoesMes,
+    custosFixosMes, recebimentosMes, comprasMes, galoesMes, energia,
     custoVariavelPorGalao: custoVariavel,
     margemContribuicaoPorGalao: margem,
     margemPercentual: produto.preco ? round2((margem / produto.preco) * 100) : 0,

@@ -1,34 +1,103 @@
 /**
- * White label modular — cara enxuta do comércio simples.
+ * Catálogo unificado de módulos — multitenant configurável pelo Master.
  *
- * Núcleo (sempre visível, venda direta de poucos produtos):
- * Início/conta do mês, Vender, Produtos, Clientes, Estoque,
- * Dinheiro do mês e Configurações — tudo dentro de "Meu Comércio".
+ * Quem monta o PDV de cada cliente é o Master (Wilquer/Fox Tail), na tela
+ * Master: cria o tenant, escolhe um modelo pronto e ajusta módulo a módulo.
+ * O tenant NÃO liga/desliga módulo — ele recebe a cara pronta. No máximo,
+ * liga/desliga widgets auxiliares que o Master já liberou.
  *
- * O resto do PDV genérico (comandas, mesas, delivery, cardápio,
- * cozinha, produção, reservas, gestão avançada) é módulo ativável:
- * desligado por padrão no comércio simples, ligável em
- * Configurações → Módulos. Nada é apagado do código; é
- * visibilidade por módulo/tenant.
+ * Núcleo (NÃO desativável, nem pelo Master): login/tenant, produtos, venda,
+ * ACOMPANHAMENTO DE VENDAS (vendas de hoje, pendentes de entrega, fiado
+ * vencendo, detalhe/cancelar), clientes, estoque básico, dinheiro do mês
+ * (conta sem papel) e configurações do tenant.
+ *
+ * Dependências validadas aqui (front) e no servidor
+ * (back-end/utils/catalogoModulos.js, mesmo catálogo): ligar um módulo liga
+ * as dependências com aviso; desligar uma dependência desliga os dependentes
+ * com aviso; estado inválido não salva.
+ */
+export const NUCLEO = [
+  { id: 'loginTenant', label: 'Login e loja (tenant)', descricao: 'Cada cliente entra na própria loja, com a própria marca.' },
+  { id: 'produtos', label: 'Produtos', descricao: 'Cadastro simples do que a loja vende.' },
+  { id: 'venda', label: 'Venda', descricao: 'Registrar a venda em poucos toques.' },
+  { id: 'acompanhamentoVendas', label: 'Acompanhamento de vendas', descricao: 'Vendas de hoje, o que falta entregar, fiado vencendo e detalhe de cada venda. Nunca some.' },
+  { id: 'clientes', label: 'Clientes', descricao: 'Quem compra, telefone e endereço.' },
+  { id: 'estoqueBasico', label: 'Estoque básico', descricao: 'Quanto tem, quanto acabou.' },
+  { id: 'dinheiroDoMes', label: 'Dinheiro do mês', descricao: 'A conta do mês sem papel: entrou, custo, imposto/reserva e quanto pode tirar.' },
+  { id: 'configuracoesTenant', label: 'Configurações da loja', descricao: 'Dados da loja e preferências do dono.' },
+];
+
+/**
+ * Módulos ativáveis pelo Master.
+ * - dependencias: todos precisam estar ligados (AND).
+ * - dependenciasAlternativas: pelo menos um de cada grupo (OR); ao ligar o
+ *   módulo sem nenhum ligado, o primeiro do grupo é ligado junto.
+ * - origem: base onde a função existe de verdade no código.
+ * - padraoEnxuto: padrão do comércio simples/depósito (demo atual).
  */
 export const CATALOGO_MODULOS = [
-  { id: 'aguaVasilhame', label: 'Água e vasilhame', descricao: 'Troca de galão cheio por vazio e saldo de vasilhame na casa do cliente.', padraoEnxuto: true },
-  { id: 'fiscalNfe', label: 'Notas fiscais', descricao: 'Fila de notas: empresa com NF-e individual, pessoa física no consolidado do mês.', padraoEnxuto: true },
-  { id: 'fiado', label: 'Fiado', descricao: 'Anotar quem deve, vencimento e lembrete de cobrança.', padraoEnxuto: true },
-  { id: 'entrega', label: 'Entrega própria', descricao: 'Vender entregando na casa do cliente, com troca na porta.', padraoEnxuto: true },
-  { id: 'comandas', label: 'Comandas', descricao: 'Anotar pedido por cliente ou mesa e fechar depois.', padraoEnxuto: false },
-  { id: 'mesas', label: 'Mesas', descricao: 'Para quem atende cliente sentado, com mapa de mesas.', padraoEnxuto: false },
-  { id: 'delivery', label: 'Delivery', descricao: 'Pedidos para entregar, com entregador e acompanhamento.', padraoEnxuto: false },
-  { id: 'cardapio', label: 'Cardápio digital', descricao: 'Cardápio no celular do cliente, por mesa ou para pedido.', padraoEnxuto: false },
-  { id: 'cozinha', label: 'Cozinha', descricao: 'Tela de preparo para quem monta o pedido na cozinha.', padraoEnxuto: false },
-  { id: 'producao', label: 'Produção e insumos', descricao: 'Ficha técnica, estoque de insumos e lançamento de produção.', padraoEnxuto: false },
-  { id: 'reservas', label: 'Reservas', descricao: 'Reserva de mesa ou horário pelo cliente.', padraoEnxuto: false },
-  { id: 'gestaoAvancada', label: 'Gestão avançada', descricao: 'Dashboard completo, DRE, auditoria, compras, usuários, impressoras e pagamentos.', padraoEnxuto: false },
+  { id: 'pedidoDireto', label: 'Pedido direto com comprovante', descricao: 'Tirou o pedido, pagou, saiu o comprovante. Sem comanda.', origem: 'PDV-Simples (Mercado Nascimento) e PDV genérico', dependencias: [], padraoEnxuto: true },
+  { id: 'comandas', label: 'Comandas', descricao: 'Alimentação: pedido fica aberto, soma item e fecha depois.', origem: 'PDV-Cafe (Sabor de Abraço) e PDV genérico', dependencias: [], padraoEnxuto: false },
+  { id: 'mesas', label: 'Mesas', descricao: 'Para quem atende cliente sentado, com mapa de mesas.', origem: 'PDV-Cafe (Sabor de Abraço) e PDV genérico', dependencias: ['comandas'], padraoEnxuto: false },
+  { id: 'reservas', label: 'Reservas', descricao: 'Reserva de mesa ou horário pelo cliente.', origem: 'PDV genérico', dependencias: ['mesas'], padraoEnxuto: false },
+  { id: 'entrega', label: 'Entrega própria', descricao: 'O dono entrega na casa do cliente e marca no acompanhamento.', origem: 'PDV genérico (vertical água)', dependencias: [], padraoEnxuto: true },
+  { id: 'delivery', label: 'Delivery', descricao: 'Pedidos para entregar, com entregador e acompanhamento até chegar.', origem: 'PDV-Cafe (Sabor de Abraço) e PDV genérico', dependencias: [], dependenciasNucleo: ['acompanhamentoVendas', 'clientes'], padraoEnxuto: false },
+  { id: 'cardapio', label: 'Cardápio digital', descricao: 'Cardápio no celular do cliente, por mesa ou para pedido.', origem: 'PDV genérico', dependencias: [], dependenciasAlternativas: [['pedidoDireto', 'comandas', 'delivery']], padraoEnxuto: false },
+  { id: 'cozinha', label: 'Cozinha', descricao: 'Tela de preparo para quem monta o pedido na cozinha.', origem: 'PDV-Cafe (Sabor de Abraço) e PDV genérico', dependencias: [], dependenciasAlternativas: [['comandas', 'delivery']], padraoEnxuto: false },
+  { id: 'insumos', label: 'Estoque de insumos', descricao: 'Ingrediente e material que viram produto.', origem: 'PDV-Cafe (Sabor de Abraço) e PDV genérico', dependencias: [], padraoEnxuto: false },
+  { id: 'producao', label: 'Produção própria', descricao: 'Ficha de custo e lançamento de produção. Produto pronto não precisa.', origem: 'PDV-Cafe (Sabor de Abraço) e PDV genérico', dependencias: ['insumos'], padraoEnxuto: false },
+  { id: 'comprasXml', label: 'Compras por XML', descricao: 'Entrada de mercadoria lendo o XML da nota do fornecedor.', origem: 'PDV genérico (vertical água) e compras do PDV-Cafe', dependencias: [], padraoEnxuto: false },
+  { id: 'fiado', label: 'Fiado', descricao: 'Anotar quem deve, vencimento e lembrete de cobrança.', origem: 'PDV-Simples (contas a receber) e PDV genérico', dependencias: [], padraoEnxuto: true },
+  { id: 'aguaVasilhame', label: 'Água e vasilhame', descricao: 'Troca de galão cheio por vazio e saldo de vasilhame na casa do cliente.', origem: 'PDV genérico (vertical água)', dependencias: [], padraoEnxuto: true },
+  { id: 'fiscalNfe', label: 'Notas fiscais', descricao: 'Fila de notas: empresa com NF-e individual, pessoa física no consolidado do mês.', origem: 'PDV genérico (vertical água, APIs SEFAZ-SP)', dependencias: [], padraoEnxuto: true },
+  { id: 'auxiliaresCusto', label: 'Auxiliares de custo', descricao: 'Widgets para o dono ter na mão: energia de fritadeira, geladeira e estufa entrando no custo do mês.', origem: 'Novo (não existia nas bases)', dependencias: [], dependenciasNucleo: ['dinheiroDoMes'], padraoEnxuto: false },
+  { id: 'usuarios', label: 'Usuários e permissões', descricao: 'Login para equipe, cada um com seu acesso.', origem: 'PDV-Cafe, PDV genérico e PDV-Simples', dependencias: [], padraoEnxuto: false },
+  { id: 'impressoras', label: 'Impressoras', descricao: 'Imprimir comprovante e pedido na impressora da loja.', origem: 'PDV-Cafe (Sabor de Abraço) e PDV genérico', dependencias: [], padraoEnxuto: false },
+  { id: 'gestaoAvancada', label: 'Gestão avançada', descricao: 'Dashboard completo, DRE, caixa e auditoria.', origem: 'PDV-Cafe (Sabor de Abraço) e PDV genérico', dependencias: [], padraoEnxuto: false },
 ];
+
+export const IDS_MODULOS = CATALOGO_MODULOS.map((m) => m.id);
+const POR_ID = Object.fromEntries(CATALOGO_MODULOS.map((m) => [m.id, m]));
 
 export const MODULOS_PADRAO_ENXUTO = Object.fromEntries(
   CATALOGO_MODULOS.map((m) => [m.id, m.padraoEnxuto]),
 );
+
+/** Modelos prontos que o Master escolhe ao criar o tenant. */
+export const MODELOS_TENANT = [
+  {
+    id: 'comercio_simples', label: 'Comércio simples',
+    descricao: 'Venda direta de poucos produtos, sem comanda. Ex.: espetaria de balcão, lojinha.',
+    modulos: ['pedidoDireto', 'fiado'],
+  },
+  {
+    id: 'deposito_agua', label: 'Depósito de água',
+    descricao: 'Galão com troca de vasilhame, entrega própria, fiado e notas do MEI.',
+    modulos: ['pedidoDireto', 'aguaVasilhame', 'entrega', 'fiado', 'fiscalNfe', 'comprasXml'],
+  },
+  {
+    id: 'espetaria', label: 'Espetaria / lanchonete',
+    descricao: 'Comanda e mesa, produção própria e custo de energia na mão.',
+    modulos: ['pedidoDireto', 'comandas', 'mesas', 'insumos', 'producao', 'auxiliaresCusto', 'fiado'],
+  },
+  {
+    id: 'restaurante', label: 'Restaurante completo',
+    descricao: 'Salão, delivery, cozinha, cardápio, produção e gestão.',
+    modulos: ['pedidoDireto', 'comandas', 'mesas', 'reservas', 'delivery', 'cardapio', 'cozinha', 'insumos', 'producao', 'comprasXml', 'fiado', 'fiscalNfe', 'auxiliaresCusto', 'usuarios', 'impressoras', 'gestaoAvancada'],
+  },
+  {
+    id: 'mercado', label: 'Mercado',
+    descricao: 'Venda direta com comprovante, entrada por XML, equipe e impressora.',
+    modulos: ['pedidoDireto', 'comprasXml', 'fiscalNfe', 'fiado', 'usuarios', 'impressoras', 'gestaoAvancada'],
+  },
+];
+
+export function modulosDoModelo(modeloId) {
+  const modelo = MODELOS_TENANT.find((m) => m.id === modeloId);
+  const base = Object.fromEntries(IDS_MODULOS.map((id) => [id, false]));
+  if (modelo) modelo.modulos.forEach((id) => { base[id] = true; });
+  return resolverDependencias(base).modulos;
+}
 
 /** Completa módulos ausentes com o padrão enxuto (comércio simples). */
 export function normalizarModulos(gravados) {
@@ -42,15 +111,94 @@ export function normalizarModulos(gravados) {
 }
 
 export function moduloLigado(modulos, id) {
-  if (!CATALOGO_MODULOS.some((m) => m.id === id)) return true; // núcleo
+  if (!POR_ID[id]) return true; // núcleo
   return normalizarModulos(modulos)[id];
 }
 
 export function rotuloModulo(id) {
-  return CATALOGO_MODULOS.find((m) => m.id === id)?.label || id;
+  return POR_ID[id]?.label || NUCLEO.find((n) => n.id === id)?.label || id;
 }
 
-/** Rota do PDV genérico → módulo que a libera na cara enxuta. */
+/** Erros de dependência de um estado de módulos (vazio = válido). */
+export function validarModulos(modulos) {
+  const m = Object.fromEntries(IDS_MODULOS.map((id) => [id, Boolean(modulos?.[id])]));
+  const erros = [];
+  for (const modulo of CATALOGO_MODULOS) {
+    if (!m[modulo.id]) continue;
+    for (const dep of modulo.dependencias || []) {
+      if (!m[dep]) erros.push(`${modulo.label} precisa de ${rotuloModulo(dep)} ligado.`);
+    }
+    for (const grupo of modulo.dependenciasAlternativas || []) {
+      if (!grupo.some((dep) => m[dep])) {
+        erros.push(`${modulo.label} precisa de um destes ligado: ${grupo.map(rotuloModulo).join(', ')}.`);
+      }
+    }
+  }
+  return erros;
+}
+
+/** Fecha as dependências ligando o que falta, até estabilizar. */
+export function resolverDependencias(modulos) {
+  const m = Object.fromEntries(IDS_MODULOS.map((id) => [id, Boolean(modulos?.[id])]));
+  const ligadosJunto = [];
+  let mudou = true;
+  while (mudou) {
+    mudou = false;
+    for (const modulo of CATALOGO_MODULOS) {
+      if (!m[modulo.id]) continue;
+      const faltando = [
+        ...(modulo.dependencias || []).filter((dep) => !m[dep]),
+        ...(modulo.dependenciasAlternativas || [])
+          .filter((grupo) => !grupo.some((dep) => m[dep]))
+          .map((grupo) => grupo[0]),
+      ];
+      for (const dep of faltando) {
+        m[dep] = true;
+        ligadosJunto.push(dep);
+        mudou = true;
+      }
+    }
+  }
+  return { modulos: m, ligadosJunto };
+}
+
+/**
+ * Alterna um módulo do jeito da tela Master:
+ * ligar puxa dependências; desligar derruba dependentes. Sempre válido.
+ */
+export function alternarModulo(modulos, id, ligar) {
+  if (!POR_ID[id]) return { modulos: normalizarModulos(modulos), avisos: [] };
+  const atual = Object.fromEntries(IDS_MODULOS.map((m) => [m, Boolean(modulos?.[m])]));
+  if (ligar) {
+    const { modulos: resolvidos, ligadosJunto } = resolverDependencias({ ...atual, [id]: true });
+    return {
+      modulos: resolvidos,
+      avisos: ligadosJunto.map((dep) => `${rotuloModulo(dep)} foi ligado junto: ${rotuloModulo(id)} precisa dele.`),
+    };
+  }
+  const m = { ...atual, [id]: false };
+  const desligadosJunto = [];
+  let mudou = true;
+  while (mudou) {
+    mudou = false;
+    for (const modulo of CATALOGO_MODULOS) {
+      if (!m[modulo.id] || modulo.id === id) continue;
+      const quebrou = (modulo.dependencias || []).some((dep) => !m[dep])
+        || (modulo.dependenciasAlternativas || []).some((grupo) => !grupo.some((dep) => m[dep]));
+      if (quebrou) {
+        m[modulo.id] = false;
+        desligadosJunto.push(modulo.id);
+        mudou = true;
+      }
+    }
+  }
+  return {
+    modulos: m,
+    avisos: desligadosJunto.map((dep) => `${rotuloModulo(dep)} foi desligado junto: ele depende de ${rotuloModulo(id)}.`),
+  };
+}
+
+/** Rota do PDV genérico → módulo que a libera. */
 export const MODULO_DA_ROTA = [
   ['/comandas', 'comandas'],
   ['/atendimento/mesas', 'mesas'],
@@ -61,19 +209,19 @@ export const MODULO_DA_ROTA = [
   ['/cozinha', 'cozinha'],
   ['/producao', 'producao'],
   ['/reservas', 'reservas'],
+  ['/compras', 'comprasXml'],
+  ['/usuarios', 'usuarios'],
+  ['/ajustes/impressoras', 'impressoras'],
+  ['/pdv', 'pedidoDireto'],
   ['/dashboard', 'gestaoAvancada'],
   ['/financeiro', 'gestaoAvancada'],
   ['/auditoria', 'gestaoAvancada'],
-  ['/compras', 'gestaoAvancada'],
-  ['/usuarios', 'gestaoAvancada'],
   ['/caixa', 'gestaoAvancada'],
   ['/contas-receber', 'gestaoAvancada'],
-  ['/ajustes/impressoras', 'gestaoAvancada'],
   ['/configuracoes/pagamentos', 'gestaoAvancada'],
   ['/configuracoes/aparencia', 'gestaoAvancada'],
   ['/produtos', 'gestaoAvancada'],
   ['/clientes', 'gestaoAvancada'],
-  ['/pdv', 'gestaoAvancada'],
 ];
 
 export function moduloDaRota(pathname) {
@@ -81,15 +229,10 @@ export function moduloDaRota(pathname) {
   return achado ? achado[1] : null;
 }
 
-/**
- * Menu da cara enxuta: poucos itens, linguagem simples.
- * Itens de módulo só entram quando o módulo está ligado.
- */
+/** Menu externo (gaveta) do cliente: Meu Comércio sempre + módulos ligados. */
 export function menuEnxuto(modulos) {
   const m = normalizarModulos(modulos);
-  const itens = [
-    { label: 'Meu Comércio', icon: '🏠', to: '/agua' },
-  ];
+  const itens = [{ label: 'Meu Comércio', icon: '🏠', to: '/agua' }];
   if (m.comandas) itens.push({ label: 'Comandas', icon: '🧾', to: '/comandas', badge: 'comandas' });
   if (m.mesas) itens.push({ label: 'Mesas', icon: '🪑', to: '/cadastro/mesas' });
   if (m.delivery) itens.push({ label: 'Delivery', icon: '🛵', to: '/entregas', badge: true });
@@ -97,29 +240,43 @@ export function menuEnxuto(modulos) {
   if (m.cozinha) itens.push({ label: 'Cozinha', icon: '🍳', to: '/cozinha' });
   if (m.producao) itens.push({ label: 'Produção e insumos', icon: '🧪', to: '/producao' });
   if (m.reservas) itens.push({ label: 'Reservas', icon: '📅', to: '/reservas' });
+  if (m.comprasXml) itens.push({ label: 'Compras (XML)', icon: '🧾', to: '/compras' });
+  if (m.usuarios) itens.push({ label: 'Usuários', icon: '👥', to: '/usuarios' });
+  if (m.impressoras) itens.push({ label: 'Impressoras', icon: '🖨️', to: '/ajustes/impressoras' });
   if (m.gestaoAvancada) {
     itens.push(
-      { label: 'PDV · Nova venda', icon: '🛒', to: '/pdv' },
       { label: 'Dashboard', icon: '📊', to: '/dashboard' },
       { label: 'Produtos (cadastro completo)', icon: '📦', to: '/produtos' },
       { label: 'Clientes (cadastro completo)', icon: '👤', to: '/clientes' },
-      { label: 'Compras', icon: '🧾', to: '/compras' },
       { label: 'Fechamento de Caixa', icon: '💵', to: '/caixa' },
       { label: 'DRE / Demonstrativo', icon: '📈', to: '/financeiro' },
       { label: 'Auditoria', icon: '🔎', to: '/auditoria' },
-      { label: 'Usuários', icon: '👥', to: '/usuarios' },
       { label: 'Aparência', icon: '🎨', to: '/configuracoes/aparencia' },
-      { label: 'Impressoras', icon: '🖨️', to: '/ajustes/impressoras' },
       { label: 'Pagamentos', icon: '💳', to: '/configuracoes/pagamentos' },
     );
   }
   return [{ chave: 'comercio', label: '🏠 MEU COMÉRCIO', sempreVisivel: true, items: itens }];
 }
 
+/** Prévia do menu do cliente (tela Master), núcleo sempre presente. */
+export function previaMenuCliente(modulos) {
+  const m = Object.fromEntries(IDS_MODULOS.map((id) => [id, Boolean(modulos?.[id])]));
+  const itens = [
+    'Início (conta do mês)', 'Vender', 'Acompanhamento de vendas',
+    'Produtos', 'Clientes', 'Estoque', 'Dinheiro do mês', 'Configurações',
+  ];
+  if (m.pedidoDireto) itens.splice(2, 0, 'Pedido direto + comprovante');
+  if (m.fiado) itens.push('Fiado');
+  if (m.fiscalNfe) itens.push('Notas fiscais');
+  if (m.auxiliaresCusto) itens.push('Auxiliares de custo (energia)');
+  const [grupo] = menuEnxuto(m);
+  grupo.items.slice(1).forEach((item) => itens.push(item.label));
+  return itens;
+}
+
 const CHAVE_SESSAO = 'pdv:modulos-comercio';
 export const EVENTO_MODULOS = 'modulos-comercio:change';
 
-/** Publica os módulos da loja para o Layout (menu enxuto) nesta sessão. */
 export function publicarModulos(modulos) {
   const normalizados = normalizarModulos(modulos);
   try { sessionStorage.setItem(CHAVE_SESSAO, JSON.stringify(normalizados)); } catch { /* sem sessão */ }
@@ -127,7 +284,6 @@ export function publicarModulos(modulos) {
   return normalizados;
 }
 
-/** Lê os módulos publicados; null = nenhum tenant de comércio simples nesta sessão. */
 export function lerModulosPublicados() {
   try {
     const bruto = sessionStorage.getItem(CHAVE_SESSAO);

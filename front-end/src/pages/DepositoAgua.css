@@ -135,3 +135,14 @@
   font-size: 0.95rem; font-weight: 700; cursor: pointer; padding: 0 16px;
 }
 .agua .modulo-toggle.ligado { background: var(--agua-accent); border-color: var(--agua-accent); color: var(--agua-accent-text); }
+
+/* Master + acompanhamento + selos de módulo (somente leitura p/ tenant). */
+.agua .modulo-selo { display: inline-flex; align-items: center; justify-content: center; cursor: default; }
+.agua .previa-menu { display: flex; flex-wrap: wrap; gap: 8px; }
+.agua .previa-item {
+  border: 1px solid var(--agua-border); border-radius: 999px;
+  background: var(--agua-bg); color: var(--agua-text);
+  padding: 8px 14px; font-size: 0.9rem; font-weight: 600;
+}
+.agua .cartao-botao { text-align: left; cursor: pointer; font: inherit; min-height: 48px; }
+.agua .alerta-item { color: var(--agua-warn-text); font-weight: 600; }
