@@ -121,7 +121,23 @@ function calcularFinanceiro(p) {
     + (p.vasilhamesNaRua || 0) * (p.valorReposicaoVasilhame || 0)
     - (p.prazoFornecedorDias || 0) * (p.vendasDiaValor || 0),
   );
+  const capitalGiro = Math.max(0, capitalGiroNecessario);
+  // Fonte única da "conta do mês" exibida no Início e em Dinheiro do mês:
+  // mesmos rótulos, mesmos valores nas duas telas. "Sobrou do mês" é o
+  // resíduo da conta; "precisa ficar no caixa" é só o giro que deve
+  // permanecer (capital de giro necessário) — conceitos distintos.
+  const contaDoMes = {
+    entrou: round2(p.vendasMesValor || 0),
+    custos: round2((p.comprasMes || 0) + (p.custosFixosMes || 0)),
+    impostoReserva: round2((p.dasMes || 0) + faltaReserva),
+    podeTirar: prolaboreMaximoSeguro,
+    precisaFicarNoCaixa: capitalGiro,
+  };
+  contaDoMes.sobraDoMes = Math.max(0, round2(
+    contaDoMes.entrou - contaDoMes.custos - contaDoMes.impostoReserva - contaDoMes.podeTirar,
+  ));
   return {
+    contaDoMes,
     custoVariavelPorGalao,
     margemContribuicaoPorGalao,
     margemPercentual: p.preco ? round2((margemContribuicaoPorGalao / p.preco) * 100) : 0,
@@ -129,7 +145,7 @@ function calcularFinanceiro(p) {
     caixaLivreMes,
     faltaReservaGiro: round2(faltaReserva),
     prolaboreMaximoSeguro,
-    capitalGiroNecessario: Math.max(0, capitalGiroNecessario),
+    capitalGiroNecessario: capitalGiro,
     resultadoOperacionalMes: round2(margemContribuicaoPorGalao * (p.galoesMes || 0) - (p.custosFixosMes || 0) - (p.dasMes || 0)),
   };
 }

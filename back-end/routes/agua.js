@@ -331,10 +331,9 @@ router.get('/fiscal/diagnostico', async (req, res, next) => {
       ambiente: config.ambienteFiscal,
       serie: config.serieNFe,
       proximoNumero: config.proximoNumeroNFe,
+      // Sem repetir o que diagnostico().pendencias já lista (A1, IE,
+      // credenciamento): aqui só o que não é pendência de configuração.
       preRequisitos: [
-        'IE ativa no Cadesp (conta do cliente)',
-        'Credenciamento voluntário MEI na SEFAZ-SP',
-        'Certificado A1 ICP-Brasil do CNPJ em cofre do servidor',
         'Nota Fiscal Fácil é apenas fallback manual, sem API',
       ],
     });
@@ -559,6 +558,7 @@ router.get('/financeiro/resumo', async (req, res, next) => {
       custoEntregaPorGalao: config.custoEntregaPorGalao,
       perdaVasilhamePorGalao: 0, custosFixosMes, galoesMes,
       recebimentosMes, comprasMes, dasMes: config.dasMensal,
+      vendasMesValor: round2(vendasMes.reduce((s, v) => s + v.total, 0)),
       reservaGiroAlvo: config.reservaGiroAlvo, reservaGiroAtual: config.reservaGiroAtual,
       percentualProlabore: config.percentualProlabore,
       estoqueCheios: produtos.reduce((s, p) => s + p.estoqueCheios, 0),

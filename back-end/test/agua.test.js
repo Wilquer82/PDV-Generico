@@ -79,7 +79,7 @@ test('financeiro simples: margem, equilíbrio, caixa livre, pró-labore e giro',
     recebimentosMes: 6760, comprasMes: 3640, dasMes: 80,
     reservaGiroAlvo: 2000, reservaGiroAtual: 500, percentualProlabore: 50,
     estoqueCheios: 60, fiadoAberto: 650, vasilhamesNaRua: 80, valorReposicaoVasilhame: 25,
-    prazoFornecedorDias: 7, vendasDiaValor: 260,
+    prazoFornecedorDias: 7, vendasDiaValor: 260, vendasMesValor: 6877,
   });
   assert.equal(f.custoVariavelPorGalao, 8.2);
   assert.equal(f.margemContribuicaoPorGalao, 4.8);
@@ -89,6 +89,16 @@ test('financeiro simples: margem, equilíbrio, caixa livre, pró-labore e giro',
   assert.equal(f.prolaboreMaximoSeguro, Math.max(0, (f.caixaLivreMes - 1500)) * 0.5);
   // giro = estoque a custo + fiado + vasilhames na rua - prazo fornecedor em dias de venda
   assert.equal(f.capitalGiroNecessario, 60 * 7 + 650 + 80 * 25 - 7 * 260);
+  // Conta do mês: fonte única das telas Início e Dinheiro do mês.
+  // "Sobrou do mês" (resíduo) e "precisa ficar no caixa" (giro) são
+  // conceitos distintos e não podem trocar de valor entre telas.
+  assert.equal(f.contaDoMes.entrou, 6877);
+  assert.equal(f.contaDoMes.custos, 3640 + 1160);
+  assert.equal(f.contaDoMes.impostoReserva, 80 + 1500);
+  assert.equal(f.contaDoMes.podeTirar, f.prolaboreMaximoSeguro);
+  assert.equal(f.contaDoMes.precisaFicarNoCaixa, f.capitalGiroNecessario);
+  assert.equal(f.contaDoMes.sobraDoMes,
+    Math.max(0, Math.round((6877 - 4800 - 1580 - f.prolaboreMaximoSeguro) * 100) / 100));
 });
 
 test('simulador de preço com custo novo do fornecedor', () => {

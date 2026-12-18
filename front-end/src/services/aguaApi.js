@@ -145,7 +145,27 @@ function montarFinanceiro(estado) {
   const fiadoAberto = round2(estado.fiados.filter((f) => f.status !== 'pago').reduce((s, f) => s + (f.valor - f.valorPago), 0));
   const vasilhamesNaRua = estado.clientes.reduce((s, c) => s + c.saldoVasilhame, 0);
   const vendasDiaValor = round2(vendasMes.reduce((s, v) => s + v.total, 0) / Math.max(1, agora.getDate()));
+  const capitalGiro = Math.max(0, round2(
+    estado.produtos.reduce((s, p) => s + p.estoqueCheios, 0) * (produto.custo || 0)
+    + fiadoAberto + vasilhamesNaRua * estado.config.valorReposicaoVasilhame
+    - estado.config.prazoFornecedorDias * vendasDiaValor,
+  ));
+  const prolabore = round2(Math.max(0, caixaLivre - faltaReserva) * (estado.config.percentualProlabore / 100));
+  // Fonte única da "conta do mês" (Início e Dinheiro do mês leem daqui):
+  // "sobraDoMes" é o resíduo da conta; "precisaFicarNoCaixa" é só o giro
+  // que deve permanecer — nomes distintos para conceitos distintos.
+  const contaDoMes = {
+    entrou: round2(vendasMes.reduce((s, v) => s + v.total, 0)),
+    custos: round2(comprasMes + custosFixosMes),
+    impostoReserva: round2(estado.config.dasMensal + faltaReserva),
+    podeTirar: prolabore,
+    precisaFicarNoCaixa: capitalGiro,
+  };
+  contaDoMes.sobraDoMes = Math.max(0, round2(
+    contaDoMes.entrou - contaDoMes.custos - contaDoMes.impostoReserva - contaDoMes.podeTirar,
+  ));
   return {
+    contaDoMes,
     custosFixosMes, recebimentosMes, comprasMes, galoesMes,
     custoVariavelPorGalao: custoVariavel,
     margemContribuicaoPorGalao: margem,
@@ -153,12 +173,8 @@ function montarFinanceiro(estado) {
     pontoEquilibrioGaloes: margem > 0 ? Math.ceil(custosFixosMes / margem) : null,
     caixaLivreMes: caixaLivre,
     faltaReservaGiro: faltaReserva,
-    prolaboreMaximoSeguro: round2(Math.max(0, caixaLivre - faltaReserva) * (estado.config.percentualProlabore / 100)),
-    capitalGiroNecessario: Math.max(0, round2(
-      estado.produtos.reduce((s, p) => s + p.estoqueCheios, 0) * (produto.custo || 0)
-      + fiadoAberto + vasilhamesNaRua * estado.config.valorReposicaoVasilhame
-      - estado.config.prazoFornecedorDias * vendasDiaValor,
-    )),
+    prolaboreMaximoSeguro: prolabore,
+    capitalGiroNecessario: capitalGiro,
     resultadoOperacionalMes: round2(margem * galoesMes - custosFixosMes - estado.config.dasMensal),
   };
 }
@@ -172,10 +188,8 @@ const diagnosticoDemo = {
     'Biblioteca de assinatura XMLDSig auditada/aprovada',
     'IE ativa no Cadesp e credenciamento voluntário MEI na SEFAZ-SP (conta do cliente)',
   ],
+  // Sem repetir pendencias (A1, IE, credenciamento já estão lá).
   preRequisitos: [
-    'IE ativa no Cadesp (conta do cliente)',
-    'Credenciamento voluntário MEI na SEFAZ-SP',
-    'Certificado A1 ICP-Brasil do CNPJ em cofre do servidor',
     'Nota Fiscal Fácil é apenas fallback manual, sem API',
   ],
 };

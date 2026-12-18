@@ -1,4 +1,5 @@
 import { lazy, Suspense, useContext, useEffect } from 'react';
+import './pages/DepositoAgua.css'; // eager: CSS de rota lazy não é referenciado pelo chunk no build atual
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { ComandaProvider } from './context/ComandaContext.jsx';

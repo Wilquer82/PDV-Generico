@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   aguaDemoMode, carregarAgua, registrarVendaAgua, salvarProdutoAgua,
   importarXmlCompraAgua, salvarClienteAgua, ajustarEstoqueAgua, baixarFiadoAgua,
@@ -106,16 +106,10 @@ export default function DepositoAgua() {
     }
   };
 
-  const contaDoMes = useMemo(() => {
-    if (!dados) return null;
-    const f = dados.financeiro;
-    const entrou = dados.dashboard.vendasMesValor;
-    const custos = Math.round((f.comprasMes + f.custosFixosMes) * 100) / 100;
-    const impostoReserva = Math.round(((dados.config.dasMensal || 0) + (f.faltaReservaGiro || 0)) * 100) / 100;
-    const podeTirar = f.prolaboreMaximoSeguro;
-    const precisaFicar = Math.max(0, Math.round((entrou - custos - impostoReserva - podeTirar) * 100) / 100);
-    return { entrou, custos, impostoReserva, podeTirar, precisaFicar };
-  }, [dados]);
+  // Fonte única: a conta do mês vem calculada do financeiro (demo e
+  // back-end usam a mesma fórmula). Início e Dinheiro do mês leem os
+  // mesmos campos — nenhum rótulo com valor diferente entre telas.
+  const contaDoMes = dados?.financeiro?.contaDoMes || null;
 
   if (!dados) {
     return <main className="agua"><h1>Depósito de Água</h1>{erro ? <p className="erro">{erro}</p> : <p>Carregando…</p>}</main>;
@@ -160,7 +154,8 @@ export default function DepositoAgua() {
               <div className="cartao"><div className="rotulo">Quanto é custo (compra + contas fixas)</div><div className="valor">{brl(contaDoMes.custos)}</div><div className="detalhe">Custo de cada galão: {brl(f.custoVariavelPorGalao)}</div></div>
               <div className="cartao"><div className="rotulo">Imposto e reserva (DAS + guardar pro giro)</div><div className="valor">{brl(contaDoMes.impostoReserva)}</div><div className="detalhe">DAS {brl(config.dasMensal)} + reserva que falta {brl(f.faltaReservaGiro)}</div></div>
               <div className="cartao"><div className="rotulo">Pode tirar (pró-labore seguro)</div><div className="valor">{brl(contaDoMes.podeTirar)}</div><div className="detalhe">Sem quebrar o capital de giro</div></div>
-              <div className="cartao"><div className="rotulo">Precisa ficar no caixa</div><div className="valor">{brl(contaDoMes.precisaFicar)}</div><div className="detalhe">Para repor galão, pagar fornecedor e segurar o fiado</div></div>
+              <div className="cartao"><div className="rotulo">Sobrou do mês depois de tirar</div><div className="valor">{brl(contaDoMes.sobraDoMes)}</div><div className="detalhe">Fica no caixa para repor galão e segurar o fiado</div></div>
+              <div className="cartao"><div className="rotulo">Precisa ficar no caixa (giro)</div><div className="valor">{brl(contaDoMes.precisaFicarNoCaixa)}</div><div className="detalhe">Estoque + fiado + vasilhames na rua − prazo do fornecedor</div></div>
             </div>
           </section>
 
@@ -407,42 +402,42 @@ export default function DepositoAgua() {
                 Processar lote agora
               </button>
             </div>
-            <div className="tabela-wrap"><table>
-              <thead><tr><th>Tipo</th><th>Cliente</th><th>Vendas</th><th>Valor</th><th>Situação</th><th>Número</th><th>Ações</th></tr></thead>
-              <tbody>{fiscal.map((doc) => (
-                <tr key={doc._id}>
-                  <td>{doc.tipo === 'nfe55' ? 'NF-e 55 (empresa)' : `Consolidado PF ${doc.competencia || ''}`}</td>
-                  <td>{doc.clienteNome}</td><td>{doc.quantidadeVendas}</td><td>{brl(doc.valorTotal)}</td>
-                  <td>{doc.status}{doc.mensagem ? <div className="detalhe">{doc.mensagem}</div> : null}</td>
-                  <td>{doc.numero || (doc.numeroSimulado ? `${doc.numeroSimulado} (simulação)` : '—')}</td>
-                  <td>
+            <ul className="fila-fiscal">{fiscal.map((doc) => (
+                <li className="fiscal-item" key={doc._id}>
+                  <div className="fiscal-topo">
+                    <strong>{doc.tipo === 'nfe55' ? 'NF-e 55 (empresa)' : `Consolidado PF ${doc.competencia || ''}`}</strong>
+                    <span className="fiscal-status">{doc.status}</span>
+                  </div>
+                  <div className="detalhe">{doc.clienteNome} · {doc.quantidadeVendas} venda(s) · {brl(doc.valorTotal)}</div>
+                  <div className="detalhe">Número: {doc.numero || (doc.numeroSimulado ? `${doc.numeroSimulado} (simulação)` : '—')}</div>
+                  {doc.mensagem ? <div className="detalhe">{doc.mensagem}</div> : null}
+                  <div className="acoes">
                     {doc.xml && (
                       <button type="button" className="botao secundario"
                         onClick={() => baixarArquivo(`nfe-${doc.numero || doc.numeroSimulado}.xml`, doc.xml)}>Baixar XML</button>
-                    )}{' '}
+                    )}
                     {doc.xml && (
                       <button type="button" className="botao secundario"
                         onClick={() => baixarArquivo(`danfe-previa-${doc.numero || doc.numeroSimulado}.html`,
                           `<html><body><h1>Prévia DANFE — sem valor fiscal</h1><p>Documento ${doc.tipo}, valor ${brl(doc.valorTotal)}, situação ${doc.status}.</p><pre>${doc.xml.replace(/</g, '&lt;')}</pre></body></html>`, 'text/html')}>
                         Prévia DANFE
                       </button>
-                    )}{' '}
+                    )}
                     {doc.status !== 'cancelada' && (
                       <button type="button" className="botao perigo"
                         onClick={() => executar(() => cancelarFiscalAgua(doc._id, 'Cancelamento solicitado pelo dono do deposito'), 'Documento cancelado.')}>
                         Cancelar
                       </button>
                     )}
-                  </td>
-                </tr>
-              ))}</tbody>
-            </table></div>
+                  </div>
+                </li>
+              ))}</ul>
           </section>
           <section className="painel">
             <h2>O que falta para emitir de verdade</h2>
             <ul>
-              {(diagnostico.preRequisitos || []).map((item) => <li key={item}>{item}</li>)}
-              {(diagnostico.pendencias || []).map((item) => <li key={item}>{item}</li>)}
+              {[...new Set([...(diagnostico.pendencias || []), ...(diagnostico.preRequisitos || [])])]
+                .map((item) => <li key={item}>{item}</li>)}
             </ul>
             <p className="sub">
               Ambiente atual: {diagnostico.ambiente} · Série {diagnostico.serie} · Próximo número real: {diagnostico.proximoNumero}.
@@ -462,8 +457,9 @@ export default function DepositoAgua() {
               <div className="cartao"><div className="rotulo">Custo de cada galão</div><div className="valor">{brl(f.custoVariavelPorGalao)}</div><div className="detalhe">Compra + entrega. Sobra {brl(f.margemContribuicaoPorGalao)} por galão ({f.margemPercentual}%)</div></div>
               <div className="cartao"><div className="rotulo">Contas fixas do mês</div><div className="valor">{brl(f.custosFixosMes)}</div><div className="detalhe">Precisa vender {f.pontoEquilibrioGaloes ?? '—'} galões/mês só para empatar</div></div>
               <div className="cartao"><div className="rotulo">Pode tirar (pró-labore seguro)</div><div className="valor">{brl(contaDoMes.podeTirar)}</div><div className="detalhe">{config.percentualProlabore}% do que sobra depois de completar a reserva</div></div>
-              <div className="cartao"><div className="rotulo">Precisa ficar no caixa (capital de giro)</div><div className="valor">{brl(f.capitalGiroNecessario)}</div><div className="detalhe">Estoque + fiado + vasilhames na rua − prazo do fornecedor</div></div>
-              <div className="cartao"><div className="rotulo">Sobrou no mês (caixa livre)</div><div className="valor">{brl(f.caixaLivreMes)}</div><div className="detalhe">Resultado do mês: {brl(f.resultadoOperacionalMes)}</div></div>
+              <div className="cartao"><div className="rotulo">Sobrou do mês depois de tirar</div><div className="valor">{brl(contaDoMes.sobraDoMes)}</div><div className="detalhe">Entrou − custo − imposto/reserva − pode tirar</div></div>
+              <div className="cartao"><div className="rotulo">Precisa ficar no caixa (giro)</div><div className="valor">{brl(contaDoMes.precisaFicarNoCaixa)}</div><div className="detalhe">Estoque + fiado + vasilhames na rua − prazo do fornecedor</div></div>
+              <div className="cartao"><div className="rotulo">Recebido menos compras e contas (caixa livre)</div><div className="valor">{brl(f.caixaLivreMes)}</div><div className="detalhe">Resultado do mês: {brl(f.resultadoOperacionalMes)}</div></div>
             </div>
           </section>
 
