@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const Configuracoes = require('../models/Configuracoes');
 const Auditoria = require('../models/Auditoria');
+const Tenant = require('../models/Tenant');
 const auth = require('../middleware/auth');
 const { invalidarCacheConfiguracaoGerente } = require('../middleware/exigirAutorizacao');
 
@@ -57,17 +58,36 @@ const brandingResponse = (doc) => {
   };
 };
 
+// Branding POR TENANT: o documento é resolvido pelo tenant do login
+// (tenantSchema filtra as consultas) ou, no login público, pelo slug da loja.
 const ensureConfig = async () => {
-  let configuracao = await Configuracoes.findOne({ _id: 'principal' });
+  let configuracao = await Configuracoes.findOne({});
   if (!configuracao) {
-    configuracao = await Configuracoes.create({ _id: 'principal', exigirAutorizacaoGerente: true });
+    configuracao = await Configuracoes.create({ exigirAutorizacaoGerente: true });
   }
   return configuracao;
+};
+
+const brandingDoTenant = async (tenant) => {
+  const configuracao = await Configuracoes.findOne({ tenantId: tenant._id });
+  const gravado = brandingResponse(configuracao);
+  return {
+    ...gravado,
+    name: gravado.name || tenant.appName || tenant.nome || '',
+    logoUrl: gravado.logoUrl || tenant.logoUrl || '',
+    themeColor: gravado.themeColor || tenant.corPrimaria || '',
+  };
 };
 
 // Público: login e cardápio podem aplicar a marca do estabelecimento
 router.get('/branding', async (req, res) => {
   try {
+    const slug = String(req.query.loja || '').trim().toLowerCase();
+    if (slug) {
+      const tenant = await Tenant.findOne({ slug, ativo: { $ne: false } }).lean();
+      if (!tenant) return res.status(404).json({ msg: 'Loja não encontrada' });
+      return res.json({ branding: await brandingDoTenant(tenant), loja: { nome: tenant.nome, slug: tenant.slug, ramo: tenant.ramo } });
+    }
     const configuracao = await ensureConfig();
     res.json({ branding: brandingResponse(configuracao) });
   } catch (error) {
@@ -77,7 +97,7 @@ router.get('/branding', async (req, res) => {
 });
 
 // Admin: grava branding do estabelecimento (multi-dispositivo)
-router.put('/branding', auth, auth.allowRoles('admin'), async (req, res) => {
+router.put('/branding', auth, auth.allowRoles('admin', 'tenant_admin'), async (req, res) => {
   try {
     const patch = sanitizeBranding(req.body || {});
     const configuracao = await ensureConfig();

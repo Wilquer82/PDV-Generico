@@ -50,6 +50,7 @@ const gruposMenu = [
     label: '💰 GESTÃO',
     items: [
       { label: 'Dashboard', icon: '📊', to: '/dashboard', admin: true },
+      { label: 'Meu Comércio (MEI)', icon: '💧', to: '/agua', admin: true },
       { label: 'Fechamento de Caixa', icon: '💵', to: '/caixa', roles: ['admin', 'gerente'] },
       { label: 'DRE / Demonstrativo', icon: '📈', to: '/financeiro', admin: true },
       { label: 'Auditoria', icon: '🧾', to: '/auditoria', admin: true },

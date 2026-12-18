@@ -10,7 +10,7 @@ const brandingSchema = new mongoose.Schema({
 }, { _id: false });
 
 const configuracoesSchema = new mongoose.Schema({
-  _id: { type: String, default: 'principal' },
+  _id: { type: String, default: () => new mongoose.Types.ObjectId().toString() },
   exigirAutorizacaoGerente: { type: Boolean, default: true },
   branding: { type: brandingSchema, default: () => ({}) },
 }, { timestamps: true });

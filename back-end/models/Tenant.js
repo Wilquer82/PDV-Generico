@@ -44,6 +44,14 @@ const tenantSchema = new mongoose.Schema({
   taxaPorEntrega: { type: Number, min: 0, validate: Number.isFinite },
   taxaEntregaPadrao: { type: Number, min: 0, validate: Number.isFinite },
   configuracao: { type: configuracaoSchema, required: true, default: () => ({}) },
+  // White label modular: núcleo sempre ligado; módulos conforme contratado.
+  ramo: { type: String, enum: ['comercio_geral', 'deposito_agua'], default: 'comercio_geral' },
+  modulos: {
+    aguaVasilhame: { type: Boolean, default: false },
+    fiscalNfe: { type: Boolean, default: true },
+    fiado: { type: Boolean, default: true },
+    entrega: { type: Boolean, default: true },
+  },
 }, { timestamps: true });
 
 tenantSchema.index({ pdvIntegrado: 1 }, { unique: true, partialFilterExpression: { pdvIntegrado: true } });

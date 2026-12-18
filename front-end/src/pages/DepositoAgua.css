@@ -1,0 +1,108 @@
+.agua {
+  --agua-bg: var(--bg, #f4f6f3);
+  --agua-surface: var(--surface, #ffffff);
+  --agua-text: var(--text, #1c2420);
+  --agua-muted: var(--muted, #5c6a62);
+  --agua-border: var(--border, #d8e0d9);
+  --agua-accent: #14666b;
+  --agua-accent-text: #ffffff;
+  --agua-warn-bg: #fdf3e0;
+  --agua-warn-text: #6b4e12;
+  --agua-danger: #a83232;
+  color: var(--agua-text);
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 20px 16px 48px;
+}
+.agua h1 { font-size: 1.6rem; margin: 0 0 4px; }
+.agua .sub { color: var(--agua-muted); margin: 0 0 16px; }
+.agua .aviso {
+  background: var(--agua-warn-bg); color: var(--agua-warn-text);
+  border: 1px solid var(--agua-border); border-radius: 10px;
+  padding: 10px 14px; margin-bottom: 16px; font-size: 0.92rem;
+}
+.agua .abas { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.agua .abas button {
+  border: 1px solid var(--agua-border); background: var(--agua-surface);
+  color: var(--agua-text); border-radius: 999px; padding: 8px 16px;
+  cursor: pointer; font-size: 0.95rem;
+}
+.agua .abas button.ativa { background: var(--agua-accent); color: var(--agua-accent-text); border-color: var(--agua-accent); }
+.agua button:focus-visible, .agua input:focus-visible, .agua select:focus-visible, .agua textarea:focus-visible {
+  outline: 3px solid var(--agua-accent); outline-offset: 2px;
+}
+.agua .grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.agua .cartao {
+  background: var(--agua-surface); border: 1px solid var(--agua-border);
+  border-radius: 12px; padding: 16px;
+}
+.agua .cartao .rotulo { color: var(--agua-muted); font-size: 0.85rem; margin-bottom: 6px; }
+.agua .cartao .valor { font-size: 1.45rem; font-weight: 700; }
+.agua .cartao .detalhe { color: var(--agua-muted); font-size: 0.88rem; margin-top: 4px; }
+.agua .barra { height: 10px; background: var(--agua-border); border-radius: 999px; overflow: hidden; margin-top: 8px; }
+.agua .barra > div { height: 100%; background: var(--agua-accent); }
+.agua .painel {
+  background: var(--agua-surface); border: 1px solid var(--agua-border);
+  border-radius: 12px; padding: 18px; margin-bottom: 16px;
+}
+.agua .painel h2 { font-size: 1.1rem; margin: 0 0 12px; }
+.agua form .campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.agua label { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; color: var(--agua-muted); }
+.agua input, .agua select, .agua textarea {
+  border: 1px solid var(--agua-border); border-radius: 8px; padding: 9px 10px;
+  background: var(--agua-surface); color: var(--agua-text); font-size: 1rem;
+}
+.agua .acoes { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.agua .botao {
+  background: var(--agua-accent); color: var(--agua-accent-text); border: 1px solid var(--agua-accent);
+  border-radius: 8px; padding: 10px 18px; cursor: pointer; font-size: 1rem; font-weight: 600;
+}
+.agua .botao.secundario { background: var(--agua-surface); color: var(--agua-text); border-color: var(--agua-border); }
+.agua .botao.perigo { background: var(--agua-surface); color: var(--agua-danger); border-color: var(--agua-danger); }
+.agua table { width: 100%; border-collapse: collapse; font-size: 0.94rem; }
+.agua th, .agua td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--agua-border); vertical-align: top; }
+.agua th { color: var(--agua-muted); font-weight: 600; }
+.agua .tabela-wrap { overflow-x: auto; }
+.agua .produtos-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.agua .produto-botao {
+  text-align: left; background: var(--agua-surface); border: 2px solid var(--agua-border);
+  border-radius: 12px; padding: 14px; cursor: pointer; color: var(--agua-text);
+}
+.agua .produto-botao.selecionado { border-color: var(--agua-accent); }
+.agua .produto-botao .preco { font-size: 1.3rem; font-weight: 700; }
+.agua .erro { color: var(--agua-danger); margin: 10px 0; }
+.agua .ok { color: var(--agua-accent); margin: 10px 0; font-weight: 600; }
+.agua .alerta-item { margin: 4px 0; }
+@media (prefers-reduced-motion: reduce) {
+  .agua * { transition: none; }
+}
+
+/* Mobile-first: controle completo no celular do dono/entregador (~390px),
+   alvos de toque grandes, venda com uma mão. Maquininha só cobra cartão. */
+.agua .abas {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 6px;
+  scrollbar-width: none;
+}
+.agua .abas::-webkit-scrollbar { display: none; }
+.agua .abas button { flex: 0 0 auto; min-height: 48px; padding: 12px 18px; }
+.agua .botao { min-height: 48px; }
+.agua .botao-grande { width: 100%; min-height: 60px; font-size: 1.1rem; }
+.agua input, .agua select, .agua textarea { min-height: 48px; font-size: 16px; }
+.agua .produto-botao { min-height: 76px; }
+@media (max-width: 560px) {
+  .agua { padding: 14px 10px 40px; }
+  .agua h1 { font-size: 1.35rem; }
+  .agua .grade { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .agua .cartao { padding: 12px; }
+  .agua .cartao .valor { font-size: 1.15rem; }
+  .agua form .campos { grid-template-columns: 1fr; }
+  .agua .produtos-grade { grid-template-columns: 1fr 1fr; }
+  .agua table { font-size: 0.88rem; }
+  .agua th, .agua td { padding: 8px 4px; }
+}
+@media (max-width: 380px) {
+  .agua .grade { grid-template-columns: 1fr; }
+}

@@ -27,6 +27,7 @@ app.use((req, res, next) => { if (!req.path.startsWith('/api/')) return next(); 
 app.use('/api/auth/login', rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, message: { msg: 'Muitas tentativas de login. Tente novamente mais tarde.' } }));
 app.use('/api/auth', require('./routes/auth'));
 const auth = require('./middleware/auth');
+app.use('/api/agua-plataforma', require('./routes/aguaPlataforma'));
 const tenantRoutes = [
   ['/api/products', require('./routes/products')],
   ['/api/production', require('./routes/production')],
@@ -48,6 +49,7 @@ const tenantRoutes = [
   ['/api/mesas', require('./routes/mesas')],
   ['/api/configuracoes', require('./routes/configuracoes')],
   ['/api/auditoria', require('./routes/auditoria')],
+  ['/api/agua', require('./routes/agua')],
 ];
 for (const [path, router] of tenantRoutes) app.use(path, auth.exigirTenant, router);
 app.use('/api/reservas', require('./routes/reservas'));

@@ -18,7 +18,7 @@ test('atualiza a autorização gerencial e registra detalhes compatíveis com au
 
   expect(response.status).toBe(200);
   expect(response.body.exigirAutorizacaoGerente).toBe(false);
-  expect((await Configuracoes.findById('principal')).exigirAutorizacaoGerente).toBe(false);
+  expect((await Configuracoes.findOne({ tenantId: tenant._id })).exigirAutorizacaoGerente).toBe(false);
   const enabled = await request(app)
     .patch('/api/configuracoes/autorizacao-gerente')
     .set('Authorization', `Bearer ${token}`)
@@ -26,7 +26,7 @@ test('atualiza a autorização gerencial e registra detalhes compatíveis com au
 
   expect(enabled.status).toBe(200);
   expect(enabled.body.exigirAutorizacaoGerente).toBe(true);
-  expect((await Configuracoes.findById('principal')).exigirAutorizacaoGerente).toBe(true);
+  expect((await Configuracoes.findOne({ tenantId: tenant._id })).exigirAutorizacaoGerente).toBe(true);
   const auditorias = await Auditoria.find({ acao: 'toggle_autorizacao_gerente' }).sort({ createdAt: 1 });
   expect(auditorias.map(auditoria => auditoria.detalhes)).toEqual([
     'Autorização gerencial desativada. Motivo: Teste de auditoria da autorização',

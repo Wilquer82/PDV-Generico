@@ -61,7 +61,7 @@ const auth = async (req, res, next) => {
     // A associação ao comércio também deve acompanhar o estado atual do usuário.
     delete req.user.tenantId;
     if (user.tenantId) req.user.tenantId = String(user.tenantId);
-    if (['tenant_admin', 'admin_plataforma', 'entregador'].includes(req.user.role) && !/^\/api\/(tenant(?:\/|$)|entregas(?:\/|$)|plataforma(?:\/|$)|entregador(?:\/|$)|delivery\/logout$|pedidos\/integracao$|auth\/(?:me|logout)$)/.test(caminho)) {
+    if (['tenant_admin', 'admin_plataforma', 'entregador'].includes(req.user.role) && !/^\/api\/(tenant(?:\/|$)|entregas(?:\/|$)|plataforma(?:\/|$)|entregador(?:\/|$)|agua(?:\/|$)|agua-plataforma(?:\/|$)|configuracoes\/branding$|delivery\/logout$|pedidos\/integracao$|auth\/(?:me|logout)$)/.test(caminho)) {
       return res.status(403).json({ msg: 'Esta sessão só permite acesso ao DeliveryLink' });
     }
     requestsAutenticadas.add(req);
