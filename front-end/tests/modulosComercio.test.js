@@ -83,10 +83,50 @@ test('estado inválido é detectado: mesa sem comanda não salva', () => {
 test('modelos prontos são válidos e acompanhamento é núcleo', () => {
   for (const modelo of ['comercio_simples', 'deposito_agua', 'espetaria', 'restaurante', 'mercado']) {
     assert.deepEqual(validarModulos(modulosDoModelo(modelo)), [], modelo);
-    assert.ok(previaMenuCliente(modulosDoModelo(modelo)).includes('Acompanhamento de vendas'), modelo);
+    assert.ok(previaMenuCliente(modulosDoModelo(modelo)).includes('Acompanhamento'), modelo);
   }
   assert.ok(NUCLEO.some((n) => n.id === 'acompanhamentoVendas'));
   const simples = previaMenuCliente(modulosDoModelo('comercio_simples'));
   assert.ok(simples.includes('Pedido direto + comprovante'));
   assert.ok(!simples.includes('Comandas'));
+});
+
+
+import { abasDoCliente, linguagemDoTenant } from '../src/config/modulosComercio.js';
+
+test('prévia do Master é idêntica às abas reais + menu externo do cliente', () => {
+  for (const modelo of ['comercio_simples', 'deposito_agua', 'espetaria', 'restaurante', 'mercado']) {
+    const modulos = modulosDoModelo(modelo);
+    const esperado = [
+      ...abasDoCliente(modulos).map(([, rotulo]) => rotulo),
+      ...menuEnxuto(modulos)[0].items.slice(1).map((i) => i.label),
+    ];
+    assert.deepEqual(previaMenuCliente(modulos), esperado, modelo);
+  }
+  // Pedido direto ligado entra como aba real de venda, não item fantasma.
+  assert.ok(abasDoCliente(modulosDoModelo('comercio_simples'))
+    .some(([, r]) => r === 'Pedido direto + comprovante'));
+  // Sem pedido direto, entrega própria aparece no rótulo da aba.
+  assert.ok(abasDoCliente({ ...modulosDoModelo('comercio_simples'), pedidoDireto: false, entrega: true })
+    .some(([, r]) => r === 'Vender / entregar'));
+});
+
+test('linguagem por módulo: sem água/fiscal, nada de galão nem nota', () => {
+  for (const modelo of ['comercio_simples', 'espetaria']) {
+    const ling = linguagemDoTenant(modulosDoModelo(modelo), modelo);
+    assert.equal(ling.agua, false, modelo);
+    assert.equal(ling.fiscal, false, modelo);
+    const textos = [ling.subtitulo, ling.bannerDemo, ling.custoUnitarioRotulo,
+      ling.reporDetalhe, ling.giroDetalhe, ling.estoqueRotulo, ling.quantidadeVendaRotulo].join(' ');
+    assert.ok(!/galão|galões|vasilhame|nota/i.test(textos), `${modelo}: ${textos}`);
+    assert.equal(ling.unidade, 'itens');
+  }
+  const agua = linguagemDoTenant(modulosDoModelo('deposito_agua'), 'deposito_agua');
+  assert.equal(agua.unidade, 'galões');
+  assert.match(agua.bannerDemo, /galão a R\$ 13/);
+  assert.match(agua.subtitulo, /notas/);
+  const mercado = linguagemDoTenant(modulosDoModelo('mercado'), 'mercado');
+  assert.equal(mercado.agua, false);
+  assert.equal(mercado.fiscal, true);
+  assert.ok(!/galão|vasilhame/i.test(mercado.bannerDemo + mercado.giroDetalhe));
 });

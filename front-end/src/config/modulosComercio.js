@@ -258,20 +258,92 @@ export function menuEnxuto(modulos) {
   return [{ chave: 'comercio', label: '🏠 MEU COMÉRCIO', sempreVisivel: true, items: itens }];
 }
 
-/** Prévia do menu do cliente (tela Master), núcleo sempre presente. */
-export function previaMenuCliente(modulos) {
-  const m = Object.fromEntries(IDS_MODULOS.map((id) => [id, Boolean(modulos?.[id])]));
-  const itens = [
-    'Início (conta do mês)', 'Vender', 'Acompanhamento de vendas',
-    'Produtos', 'Clientes', 'Estoque', 'Dinheiro do mês', 'Configurações',
+/**
+ * Abas reais da cara do cliente (fonte única): a tela do tenant e a prévia
+ * do Master leem daqui, então prévia e menu aplicado são idênticos.
+ * Pedido direto e entrega própria são jeitos de vender: entram no rótulo
+ * da aba de venda quando ligados, não como item fantasma da prévia.
+ */
+export function abasDoCliente(modulos) {
+  const m = normalizarModulos(modulos);
+  const rotuloVenda = m.pedidoDireto
+    ? 'Pedido direto + comprovante'
+    : (m.entrega || m.delivery ? 'Vender / entregar' : 'Vender');
+  const abas = [
+    ['dashboard', 'Início'],
+    ['venda', rotuloVenda],
+    ['acompanhamento', 'Acompanhamento'],
+    ['produtos', 'Produtos'],
+    ['clientes', 'Clientes'],
+    ['estoque', 'Estoque'],
   ];
-  if (m.pedidoDireto) itens.splice(2, 0, 'Pedido direto + comprovante');
-  if (m.fiado) itens.push('Fiado');
-  if (m.fiscalNfe) itens.push('Notas fiscais');
-  if (m.auxiliaresCusto) itens.push('Auxiliares de custo (energia)');
-  const [grupo] = menuEnxuto(m);
+  if (m.fiado) abas.push(['fiado', 'Fiado']);
+  if (m.fiscalNfe) abas.push(['fiscal', 'Notas fiscais']);
+  abas.push(
+    ['financeiro', 'Dinheiro do mês'],
+    ['caderninho', 'Sair do caderninho'],
+    ['config', 'Configurações'],
+  );
+  return abas;
+}
+
+/** Prévia do menu do cliente (tela Master) = abas reais + menu externo. */
+export function previaMenuCliente(modulos) {
+  const itens = abasDoCliente(modulos).map(([, rotulo]) => rotulo);
+  const [grupo] = menuEnxuto(modulos);
   grupo.items.slice(1).forEach((item) => itens.push(item.label));
   return itens;
+}
+
+const BANNER_DEMO_POR_MODELO = {
+  deposito_agua: 'de um depósito pequeno (galão a R$ 13)',
+  espetaria: 'de uma espetaria de exemplo',
+  comercio_simples: 'de um comércio simples de exemplo',
+  restaurante: 'de um restaurante de exemplo',
+  mercado: 'de um mercado de exemplo',
+};
+
+/**
+ * Linguagem da cara do cliente por módulo: galão/vasilhame só com o módulo
+ * água ligado, nota fiscal só com o fiscal ligado; sem eles, rótulo genérico
+ * de vendas/itens/estoque. Cada tenant fala a própria língua.
+ */
+export function linguagemDoTenant(modulos, modelo = '') {
+  const m = normalizarModulos(modulos);
+  const agua = m.aguaVasilhame;
+  const fiscal = m.fiscalNfe;
+  const entrega = m.entrega || m.delivery;
+  const partesSubtitulo = ['venda'];
+  if (m.fiado) partesSubtitulo.push('fiado');
+  partesSubtitulo.push('estoque');
+  if (fiscal) partesSubtitulo.push('notas');
+  partesSubtitulo.push('o dinheiro do mês');
+  return {
+    modulos: m,
+    agua,
+    fiscal,
+    fiado: m.fiado,
+    entrega,
+    comprasXml: m.comprasXml,
+    unidade: agua ? 'galões' : 'itens',
+    unidadeSingular: agua ? 'galão' : 'item',
+    subtitulo: `Controle completo no seu celular: ${partesSubtitulo.join(', ')} — sem conta de cabeça e sem depender de maquininha. A maquininha só cobra o cartão quando precisar.`,
+    bannerDemo: BANNER_DEMO_POR_MODELO[modelo]
+      || (agua ? BANNER_DEMO_POR_MODELO.deposito_agua : 'de uma loja de exemplo'),
+    custoUnitarioRotulo: agua ? 'Custo de cada galão' : 'Custo de cada item',
+    reporDetalhe: agua
+      ? 'Fica no caixa para repor galão e segurar o fiado'
+      : 'Fica no caixa para repor mercadoria e segurar o fiado',
+    giroDetalhe: agua
+      ? 'Estoque + fiado + vasilhames na rua − prazo do fornecedor'
+      : 'Estoque + fiado − prazo do fornecedor',
+    estoqueRotulo: agua ? 'Galões cheios no depósito' : 'Itens em estoque',
+    quantidadeVendaRotulo: agua ? 'Galões cheios entregues' : 'Quantidade',
+    ultimaCompraRotulo: entrega ? 'Última entrega' : 'Última compra',
+    ajusteEstoqueRotulo: agua ? 'Cheios (+ entra, − sai)' : 'Estoque (+ entra, − sai)',
+    motivoAjustePlaceholder: agua ? 'Ex.: galão quebrado' : 'Ex.: item quebrado',
+    custoEntregaRotulo: agua ? 'Custo de entrega por galão (R$)' : 'Custo de entrega por item (R$)',
+  };
 }
 
 const CHAVE_SESSAO = 'pdv:modulos-comercio';

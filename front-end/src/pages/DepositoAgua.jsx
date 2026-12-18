@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CATALOGO_MODULOS, normalizarModulos, publicarModulos } from '../config/modulosComercio.js';
+import { CATALOGO_MODULOS, abasDoCliente, linguagemDoTenant, normalizarModulos, publicarModulos } from '../config/modulosComercio.js';
 import MasterPlataforma from './MasterPlataforma.jsx';
 import { EQUIPAMENTOS_SUGERIDOS, calcularEnergiaEquipamento } from '../services/custoEnergia.js';
 import {
@@ -17,12 +17,9 @@ import './DepositoAgua.css';
 
 const brl = (v) => `R$ ${(Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const dataBr = (iso) => (iso ? new Date(iso).toLocaleDateString('pt-BR') : '—');
-const ABAS = [
-  ['dashboard', 'Início'], ['venda', 'Vender / entregar'], ['acompanhamento', 'Acompanhamento'],
-  ['produtos', 'Produtos'], ['clientes', 'Clientes'], ['estoque', 'Estoque'], ['fiado', 'Fiado'],
-  ['fiscal', 'Notas fiscais'], ['financeiro', 'Dinheiro do mês'], ['caderninho', 'Sair do caderninho'],
-  ['config', 'Configurações'], ['master', 'Master'],
-];
+// Abas vêm de abasDoCliente (fonte única com a prévia do Master);
+// 'master' é só da demonstração, não entra na cara do cliente.
+const IDS_ABAS = ['dashboard', 'venda', 'acompanhamento', 'produtos', 'clientes', 'estoque', 'fiado', 'fiscal', 'financeiro', 'caderninho', 'config', 'master'];
 
 function baixarArquivo(nome, conteudo, tipo = 'application/xml') {
   const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
@@ -33,7 +30,7 @@ function baixarArquivo(nome, conteudo, tipo = 'application/xml') {
 
 export default function DepositoAgua() {
   const [searchParams] = useSearchParams();
-  const [aba, setAba] = useState(() => (ABAS.some(([id]) => id === searchParams.get('aba')) ? searchParams.get('aba') : 'dashboard'));
+  const [aba, setAba] = useState(() => (IDS_ABAS.includes(searchParams.get('aba')) ? searchParams.get('aba') : 'dashboard'));
   const [dados, setDados] = useState(null);
   const [erro, setErro] = useState('');
   const [ok, setOk] = useState('');
@@ -128,32 +125,34 @@ export default function DepositoAgua() {
   }, [dados?.config?.modulos]);
 
   if (!dados) {
-    return <main className="agua"><h1>Depósito de Água</h1>{erro ? <p className="erro">{erro}</p> : <p>Carregando…</p>}</main>;
+    return <main className="agua"><h1>Meu Comércio</h1>{erro ? <p className="erro">{erro}</p> : <p>Carregando…</p>}</main>;
   }
 
   const { dashboard: d, produtos, clientes, vendas, fiados, fiscal, custosFixos, equipamentos = [], masterTenants = [], financeiro: f, config, diagnostico } = dados;
+  const ling = linguagemDoTenant(config.modulos, config.modelo || config.ramo);
+  const modulos = ling.modulos;
   const produtoVenda = produtos.find((p) => p._id === venda.produtoId);
   const simulacao = simularPrecoAgua(simulador);
 
   return (
     <main className="agua">
       <h1>{config.branding?.name || 'Meu Comércio'}</h1>
-      <p className="sub">Controle completo no seu celular: venda, fiado, estoque, notas e o dinheiro do mês — sem conta de cabeça e sem depender de maquininha. A maquininha só cobra o cartão quando precisar.</p>
+      <p className="sub">{ling.subtitulo}</p>
       {aguaDemoMode && (
         <div className="aviso">
-          <strong>Demonstração com dados fictícios</strong> de um depósito pequeno (galão a R$ 13).
-          Nada aqui é venda real nem nota emitida. Os dados ficam só nesta aba do navegador.
+          <strong>Demonstração com dados fictícios</strong> {ling.bannerDemo}.
+          Nada aqui é venda real{ling.fiscal ? ' nem nota emitida' : ''}. Os dados ficam só nesta aba do navegador.
         </div>
       )}
-      {diagnostico.modo !== 'emissao_real' && (
+      {ling.fiscal && diagnostico.modo !== 'emissao_real' && (
         <div className="aviso">
           Notas fiscais em <strong>simulação local/homologação pendente</strong>: o sistema monta e guarda o XML,
           mas nenhuma autorização da SEFAZ é simulada. Para emitir de verdade faltam certificado A1 do CNPJ,
           IE ativa, credenciamento na SEFAZ-SP e a assinatura digital auditada.
         </div>
       )}
-      <nav className="abas" aria-label="Seções do depósito de água">
-        {ABAS.filter(([id]) => (id !== 'fiado' || config.modulos?.fiado) && (id !== 'fiscal' || config.modulos?.fiscalNfe) && (id !== 'master' || aguaDemoMode)).map(([id, rotulo]) => (
+      <nav className="abas" aria-label="Seções da loja">
+        {[...abasDoCliente(modulos), ...(aguaDemoMode ? [['master', 'Master (demonstração)']] : [])].map(([id, rotulo]) => (
           <button key={id} type="button" className={aba === id ? 'ativa' : ''} onClick={() => setAba(id)}>{rotulo}</button>
         ))}
       </nav>
@@ -166,37 +165,37 @@ export default function DepositoAgua() {
             <h2>A conta do mês, sem papel</h2>
             <p className="sub">É a conta que você fazia de cabeça, agora com número confiável.</p>
             <div className="grade">
-              <div className="cartao"><div className="rotulo">Quanto entrou (vendas do mês)</div><div className="valor">{brl(contaDoMes.entrou)}</div><div className="detalhe">{d.galoesMes} galões vendidos</div></div>
-              <div className="cartao"><div className="rotulo">Quanto é custo (compra + contas fixas)</div><div className="valor">{brl(contaDoMes.custos)}</div><div className="detalhe">Custo de cada galão: {brl(f.custoVariavelPorGalao)}</div></div>
+              <div className="cartao"><div className="rotulo">Quanto entrou (vendas do mês)</div><div className="valor">{brl(contaDoMes.entrou)}</div><div className="detalhe">{d.galoesMes} {ling.unidade} vendidos</div></div>
+              <div className="cartao"><div className="rotulo">Quanto é custo (compra + contas fixas)</div><div className="valor">{brl(contaDoMes.custos)}</div><div className="detalhe">{ling.custoUnitarioRotulo}: {brl(f.custoVariavelPorGalao)}</div></div>
               <div className="cartao"><div className="rotulo">Imposto e reserva (DAS + guardar pro giro)</div><div className="valor">{brl(contaDoMes.impostoReserva)}</div><div className="detalhe">DAS {brl(config.dasMensal)} + reserva que falta {brl(f.faltaReservaGiro)}</div></div>
               <div className="cartao"><div className="rotulo">Pode tirar (pró-labore seguro)</div><div className="valor">{brl(contaDoMes.podeTirar)}</div><div className="detalhe">Sem quebrar o capital de giro</div></div>
-              <div className="cartao"><div className="rotulo">Sobrou do mês depois de tirar</div><div className="valor">{brl(contaDoMes.sobraDoMes)}</div><div className="detalhe">Fica no caixa para repor galão e segurar o fiado</div></div>
-              <div className="cartao"><div className="rotulo">Precisa ficar no caixa (giro)</div><div className="valor">{brl(contaDoMes.precisaFicarNoCaixa)}</div><div className="detalhe">Estoque + fiado + vasilhames na rua − prazo do fornecedor</div></div>
+              <div className="cartao"><div className="rotulo">Sobrou do mês depois de tirar</div><div className="valor">{brl(contaDoMes.sobraDoMes)}</div><div className="detalhe">{ling.reporDetalhe}</div></div>
+              <div className="cartao"><div className="rotulo">Precisa ficar no caixa (giro)</div><div className="valor">{brl(contaDoMes.precisaFicarNoCaixa)}</div><div className="detalhe">{ling.giroDetalhe}</div></div>
             </div>
           </section>
 
           <div className="grade">
-            <div className="cartao"><div className="rotulo">Vendas de hoje</div><div className="valor">{brl(d.vendasDiaValor)}</div><div className="detalhe">{d.galoesDia} galões</div></div>
-            <div className="cartao"><div className="rotulo">Galões cheios no depósito</div><div className="valor">{d.estoqueCheios}</div><div className="detalhe">{d.estoqueVazios} vazios esperando troca</div></div>
-            <div className="cartao"><div className="rotulo">Vasilhames na rua</div><div className="valor">{d.vasilhameNaRua}</div><div className="detalhe">Galões seus na casa dos clientes</div></div>
-            <div className="cartao"><div className="rotulo">Fiado em aberto</div><div className="valor">{brl(d.fiadoAberto)}</div></div>
+            <div className="cartao"><div className="rotulo">Vendas de hoje</div><div className="valor">{brl(d.vendasDiaValor)}</div><div className="detalhe">{d.galoesDia} {ling.unidade}</div></div>
+            <div className="cartao"><div className="rotulo">{ling.estoqueRotulo}</div><div className="valor">{d.estoqueCheios}</div>{ling.agua && <div className="detalhe">{d.estoqueVazios} vazios esperando troca</div>}</div>
+            {ling.agua && <div className="cartao"><div className="rotulo">Vasilhames na rua</div><div className="valor">{d.vasilhameNaRua}</div><div className="detalhe">Galões seus na casa dos clientes</div></div>}
+            {ling.fiado && <div className="cartao"><div className="rotulo">Fiado em aberto</div><div className="valor">{brl(d.fiadoAberto)}</div></div>}
             <button type="button" className="cartao cartao-botao" onClick={() => setAba('acompanhamento')}>
               <div className="rotulo">Acompanhamento de vendas</div>
-              <div className="valor">{vendas.filter((v) => v.statusEntrega === 'a_entregar').length} a entregar</div>
+              <div className="valor">{vendas.filter((v) => v.statusEntrega === 'a_entregar').length} {ling.entrega ? 'a entregar' : 'a concluir'}</div>
               <div className="detalhe">Toque para ver as vendas de hoje</div>
             </button>
-            <div className="cartao">
+            {ling.fiscal && <div className="cartao">
               <div className="rotulo">Teto do MEI no ano ({brl(d.tetoMei.anual)})</div>
               <div className="valor">{d.tetoMei.percentual}%</div>
               <div className="detalhe">{brl(d.tetoMei.faturadoAno)} faturados</div>
               <div className="barra"><div style={{ width: `${Math.min(100, d.tetoMei.percentual)}%` }} /></div>
-            </div>
-            <div className="cartao">
+            </div>}
+            {ling.fiscal && <div className="cartao">
               <div className="rotulo">Fechamento do mês</div>
               <div className="detalhe">Pessoa física (consolidado): {brl(d.fechamentoMes.pfConsolidado.valor)} em {d.fechamentoMes.pfConsolidado.vendas} vendas</div>
               <div className="detalhe">Empresa (NF-e): {d.fechamentoMes.pjNotas} nota(s), {brl(d.fechamentoMes.pjValor)}</div>
               <div className="detalhe">{d.fiscalPendentes} documento(s) fiscal(is) pendente(s)</div>
-            </div>
+            </div>}
           </div>
           {d.alertas.length > 0 && (
             <section className="painel"><h2>Avisos</h2>
@@ -208,28 +207,28 @@ export default function DepositoAgua() {
 
       {aba === 'venda' && (
         <section className="painel">
-          <h2>Vender / entregar</h2>
+          <h2>{abasDoCliente(modulos).find(([id]) => id === 'venda')[1]}</h2>
           <div className="produtos-grade">
             {produtos.map((p) => (
               <button key={p._id} type="button" className={`produto-botao ${venda.produtoId === p._id ? 'selecionado' : ''}`}
                 onClick={() => setVenda({ ...venda, produtoId: p._id })}>
                 <div>{p.nome}</div>
                 <div className="preco">{brl(p.preco)}</div>
-                <div className="detalhe">{p.estoqueCheios} cheios · {p.estoqueVazios} vazios</div>
+                <div className="detalhe">{ling.agua ? `${p.estoqueCheios} cheios · ${p.estoqueVazios} vazios` : `${p.estoqueCheios} em estoque`}</div>
               </button>
             ))}
           </div>
-          <form onSubmit={(e) => { e.preventDefault(); executar(() => registrarVendaAgua(venda), 'Venda registrada: estoque, vasilhame e fila fiscal atualizados.'); }}>
+          <form onSubmit={(e) => { e.preventDefault(); executar(() => registrarVendaAgua(venda), `Venda registrada: estoque${ling.agua ? ', vasilhame' : ''}${ling.fiscal ? ' e fila fiscal' : ''} atualizados.`); }}>
             <div className="campos">
               <label>Cliente
                 <select value={venda.clienteId} onChange={(e) => setVenda({ ...venda, clienteId: e.target.value })} required>
-                  {clientes.map((c) => <option key={c._id} value={c._id}>{c.nome} ({c.tipoPessoa}) — {c.saldoVasilhame} vasilhame(s) com ele</option>)}
+                  {clientes.map((c) => <option key={c._id} value={c._id}>{c.nome} ({c.tipoPessoa}){ling.agua ? ` — ${c.saldoVasilhame} vasilhame(s) com ele` : ''}</option>)}
                 </select>
               </label>
-              <label>Galões cheios entregues
+              <label>{ling.quantidadeVendaRotulo}
                 <input type="number" min="1" step="1" value={venda.quantidade} onChange={(e) => setVenda({ ...venda, quantidade: Number(e.target.value) })} required />
               </label>
-              {config.modulos?.aguaVasilhame !== false && (
+              {ling.agua && (
                 <label>Vazios recolhidos (módulo água)
                   <input type="number" min="0" step="1" value={venda.vaziosRecolhidos} onChange={(e) => setVenda({ ...venda, vaziosRecolhidos: Number(e.target.value) })} />
                 </label>
@@ -237,22 +236,22 @@ export default function DepositoAgua() {
               <label>Pagamento
                 <select value={venda.formaPagamento} onChange={(e) => setVenda({ ...venda, formaPagamento: e.target.value })}>
                   <option value="pix">Pix</option><option value="dinheiro">Dinheiro</option>
-                  <option value="cartao">Cartão</option><option value="fiado">Fiado (15 dias)</option>
+                  <option value="cartao">Cartão</option>{ling.fiado && <option value="fiado">Fiado (15 dias)</option>}
                 </select>
               </label>
             </div>
             <p>Total: <strong>{brl((produtoVenda?.preco || 0) * venda.quantidade)}</strong>
-              {clientes.find((c) => c._id === venda.clienteId)?.tipoPessoa === 'PJ'
+              {ling.fiscal && (clientes.find((c) => c._id === venda.clienteId)?.tipoPessoa === 'PJ'
                 ? ' · Cliente empresa: gera NF-e individual na fila fiscal.'
-                : ' · Cliente pessoa física: entra no consolidado mensal.'}</p>
+                : ' · Cliente pessoa física: entra no consolidado mensal.')}</p>
             <div className="acoes"><button className="botao botao-grande" type="submit">Registrar venda</button></div>
           </form>
           <h2 style={{ marginTop: 24 }}>Últimas vendas</h2>
           <div className="tabela-wrap"><table>
-            <thead><tr><th>Data</th><th>Cliente</th><th>Produto</th><th>Qtd</th><th>Vazios</th><th>Pagamento</th><th>Total</th></tr></thead>
+            <thead><tr><th>Data</th><th>Cliente</th><th>Produto</th><th>Qtd</th>{ling.agua && <th>Vazios</th>}<th>Pagamento</th><th>Total</th></tr></thead>
             <tbody>{vendas.slice(0, 20).map((v) => (
               <tr key={v._id}><td>{dataBr(v.entregueEm)}</td><td>{v.clienteNome}</td><td>{v.produtoNome}</td>
-                <td>{v.quantidade}</td><td>{v.vaziosRecolhidos}</td><td>{v.formaPagamento}</td><td>{brl(v.total)}</td></tr>
+                <td>{v.quantidade}</td>{ling.agua && <td>{v.vaziosRecolhidos}</td>}<td>{v.formaPagamento}</td><td>{brl(v.total)}</td></tr>
             ))}</tbody>
           </table></div>
         </section>
@@ -271,15 +270,15 @@ export default function DepositoAgua() {
         const pendentes = vendas.filter((v) => v.statusEntrega === 'a_entregar');
         const fiadoVencendo = fiados.filter((fi) => fi.status !== 'pago'
           && new Date(fi.vencimento) <= new Date(agora.getTime() + 7 * 86400000));
-        const rotuloStatus = { entregue: 'Entregue', a_entregar: 'A entregar', cancelada: 'Cancelada' };
+        const rotuloStatus = ling.entrega ? { entregue: 'Entregue', a_entregar: 'A entregar', cancelada: 'Cancelada' } : { entregue: 'Concluída', a_entregar: 'A concluir', cancelada: 'Cancelada' };
         const rotuloPagamento = { pix: 'Pix', dinheiro: 'Dinheiro', cartao: 'Cartão', fiado: 'Fiado' };
         return (
           <section className="painel" aria-label="Acompanhamento de vendas">
             <h2>Acompanhamento de vendas</h2>
-            <p className="sub">Quem comprou, o que saiu, o que falta entregar e o que já foi pago.</p>
+            <p className="sub">Quem comprou, o que saiu, o que falta {ling.entrega ? 'entregar' : 'concluir'} e o que já foi pago.</p>
             <div className="grade">
-              <div className="cartao"><div className="rotulo">Falta entregar</div><div className="valor">{pendentes.length}</div><div className="detalhe">{brl(pendentes.reduce((s, v) => s + v.total, 0))} em vendas pendentes</div></div>
-              <div className="cartao"><div className="rotulo">Fiado vencendo (7 dias)</div><div className="valor">{brl(fiadoVencendo.reduce((s, fi) => s + (fi.valor - fi.valorPago), 0))}</div><div className="detalhe">{fiadoVencendo.length} conta(s) para cobrar</div></div>
+              <div className="cartao"><div className="rotulo">{ling.entrega ? 'Falta entregar' : 'Falta concluir'}</div><div className="valor">{pendentes.length}</div><div className="detalhe">{brl(pendentes.reduce((s, v) => s + v.total, 0))} em vendas pendentes</div></div>
+              {ling.fiado && <div className="cartao"><div className="rotulo">Fiado vencendo (7 dias)</div><div className="valor">{brl(fiadoVencendo.reduce((s, fi) => s + (fi.valor - fi.valorPago), 0))}</div><div className="detalhe">{fiadoVencendo.length} conta(s) para cobrar</div></div>}
               <div className="cartao"><div className="rotulo">Vendido no período</div><div className="valor">{brl(lista.filter((v) => v.statusEntrega !== 'cancelada').reduce((s, v) => s + v.total, 0))}</div><div className="detalhe">{lista.length} venda(s)</div></div>
             </div>
             <div className="abas" role="group" aria-label="Período das vendas" style={{ marginTop: 14 }}>
@@ -292,7 +291,7 @@ export default function DepositoAgua() {
                 <li className="fiscal-item" key={v._id}>
                   <div className="fiscal-topo">
                     <strong>{v.clienteNome || 'Cliente'} · {brl(v.total)}</strong>
-                    <span className="fiscal-status">{rotuloStatus[v.statusEntrega] || 'Entregue'}</span>
+                    <span className="fiscal-status">{rotuloStatus[v.statusEntrega] || rotuloStatus.entregue}</span>
                   </div>
                   <div className="detalhe">
                     {new Date(v.entregueEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
@@ -301,7 +300,7 @@ export default function DepositoAgua() {
                   <div className="acoes" style={{ flexWrap: 'wrap' }}>
                     <button type="button" className="botao secundario" onClick={() => setVendaDetalhe(vendaDetalhe?._id === v._id ? null : v)}>Detalhe</button>
                     {v.statusEntrega === 'a_entregar' && (
-                      <button type="button" className="botao" onClick={() => executar(() => marcarVendaEntregueAgua(v._id), 'Venda marcada como entregue.')}>Entreguei</button>
+                      <button type="button" className="botao" onClick={() => executar(() => marcarVendaEntregueAgua(v._id), ling.entrega ? 'Venda marcada como entregue.' : 'Venda marcada como concluída.')}>{ling.entrega ? 'Entreguei' : 'Concluir'}</button>
                     )}
                     {v.statusEntrega !== 'cancelada' && (
                       <button type="button" className="botao perigo" onClick={() => executar(() => cancelarVendaAgua(v._id), 'Venda cancelada e estoque devolvido.')}>Cancelar venda</button>
@@ -309,9 +308,9 @@ export default function DepositoAgua() {
                   </div>
                   {vendaDetalhe?._id === v._id && (
                     <div className="detalhe" style={{ marginTop: 8 }}>
-                      {v.quantidade} × {brl(v.precoUnitario)} = {brl(v.total)} · vazios recolhidos: {v.vaziosRecolhidos}
+                      {v.quantidade} × {brl(v.precoUnitario)} = {brl(v.total)}{ling.agua ? ` · vazios recolhidos: ${v.vaziosRecolhidos}` : ''}
                       {' · '}pagamento: {rotuloPagamento[v.formaPagamento] || v.formaPagamento}
-                      {' · '}situação: {rotuloStatus[v.statusEntrega] || 'Entregue'}
+                      {' · '}situação: {rotuloStatus[v.statusEntrega] || rotuloStatus.entregue}
                     </div>
                   )}
                 </li>
@@ -327,16 +326,16 @@ export default function DepositoAgua() {
           <section className="painel">
             <h2>Produtos</h2>
             <div className="tabela-wrap"><table>
-              <thead><tr><th>Nome</th><th>Preço</th><th>Custo</th><th>Cheios</th><th>Vazios</th><th>NCM</th><th>CFOP/CSOSN venda</th></tr></thead>
+              <thead><tr><th>Nome</th><th>Preço</th><th>Custo</th><th>{ling.agua ? 'Cheios' : 'Estoque'}</th>{ling.agua && <th>Vazios</th>}{(ling.fiscal || ling.comprasXml) && <><th>NCM</th><th>CFOP/CSOSN venda</th></>}</tr></thead>
               <tbody>{produtos.map((p) => (
                 <tr key={p._id}><td>{p.nome}</td><td>{brl(p.preco)}</td><td>{brl(p.custo)}</td>
-                  <td>{p.estoqueCheios}</td><td>{p.estoqueVazios}</td><td>{p.ncm}</td><td>{p.cfopVenda} / {p.csosn}</td></tr>
+                  <td>{p.estoqueCheios}</td>{ling.agua && <td>{p.estoqueVazios}</td>}{(ling.fiscal || ling.comprasXml) && <><td>{p.ncm}</td><td>{p.cfopVenda} / {p.csosn}</td></>}</tr>
               ))}</tbody>
             </table></div>
           </section>
-          <section className="painel">
+          {ling.comprasXml && <section className="painel">
             <h2>Cadastrar pela nota de compra (XML)</h2>
-            <p className="sub">Suba o XML da NF-e do fornecedor: o sistema cadastra o produto, dá entrada nos galões cheios, atualiza o custo e sugere o perfil fiscal (CFOP/CSOSN) lido da nota.</p>
+            <p className="sub">Suba o XML da NF-e do fornecedor: o sistema cadastra o produto, dá entrada {ling.agua ? 'nos galões cheios' : 'no estoque'}, atualiza o custo e sugere o perfil fiscal (CFOP/CSOSN) lido da nota.</p>
             <input type="file" accept=".xml,text/xml" aria-label="Arquivo XML da nota de compra"
               onChange={async (e) => {
                 const arquivo = e.target.files?.[0];
@@ -345,7 +344,7 @@ export default function DepositoAgua() {
                 executar(() => importarXmlCompraAgua(xml),
                   (r) => `Nota ${r.nota.numero} de ${r.nota.emitente}: ${r.resultados.map((x) => `${x.produto} (+${x.entrada})`).join('; ')}`);
               }} />
-          </section>
+          </section>}
           <section className="painel">
             <h2>Cadastro manual rápido</h2>
             <form onSubmit={(e) => { e.preventDefault(); executar(() => salvarProdutoAgua(produtoForm), 'Produto cadastrado.'); }}>
@@ -353,11 +352,13 @@ export default function DepositoAgua() {
                 <label>Nome<input value={produtoForm.nome} onChange={(e) => setProdutoForm({ ...produtoForm, nome: e.target.value })} required /></label>
                 <label>Preço de venda (R$)<input type="number" step="0.01" min="0" value={produtoForm.preco} onChange={(e) => setProdutoForm({ ...produtoForm, preco: e.target.value })} /></label>
                 <label>Custo de compra (R$)<input type="number" step="0.01" min="0" value={produtoForm.custo} onChange={(e) => setProdutoForm({ ...produtoForm, custo: e.target.value })} /></label>
-                <label>Galões cheios em estoque<input type="number" min="0" step="1" value={produtoForm.estoqueCheios} onChange={(e) => setProdutoForm({ ...produtoForm, estoqueCheios: e.target.value })} /></label>
+                <label>{ling.agua ? 'Galões cheios em estoque' : 'Quantidade em estoque'}<input type="number" min="0" step="1" value={produtoForm.estoqueCheios} onChange={(e) => setProdutoForm({ ...produtoForm, estoqueCheios: e.target.value })} /></label>
                 <label>Estoque mínimo (aviso)<input type="number" min="0" step="1" value={produtoForm.estoqueMinimo} onChange={(e) => setProdutoForm({ ...produtoForm, estoqueMinimo: e.target.value })} /></label>
+                {(ling.fiscal || ling.comprasXml) && <>
                 <label>NCM<input value={produtoForm.ncm} onChange={(e) => setProdutoForm({ ...produtoForm, ncm: e.target.value })} /></label>
                 <label>CFOP de venda<input value={produtoForm.cfopVenda} onChange={(e) => setProdutoForm({ ...produtoForm, cfopVenda: e.target.value })} /></label>
                 <label>CSOSN<input value={produtoForm.csosn} onChange={(e) => setProdutoForm({ ...produtoForm, csosn: e.target.value })} /></label>
+                </>}
               </div>
               <div className="acoes"><button className="botao" type="submit">Cadastrar produto</button></div>
             </form>
@@ -370,10 +371,10 @@ export default function DepositoAgua() {
           <section className="painel">
             <h2>Clientes</h2>
             <div className="tabela-wrap"><table>
-              <thead><tr><th>Nome</th><th>Tipo</th><th>Bairro</th><th>Telefone</th><th>Vasilhames com ele</th><th>Última entrega</th></tr></thead>
+              <thead><tr><th>Nome</th><th>Tipo</th><th>Bairro</th><th>Telefone</th>{ling.agua && <th>Vasilhames com ele</th>}<th>{ling.ultimaCompraRotulo}</th></tr></thead>
               <tbody>{clientes.map((c) => (
                 <tr key={c._id}><td>{c.nome}</td><td>{c.tipoPessoa}</td><td>{c.bairro || '—'}</td>
-                  <td>{c.telefone || '—'}</td><td>{c.saldoVasilhame}</td><td>{dataBr(c.ultimaEntregaEm)}</td></tr>
+                  <td>{c.telefone || '—'}</td>{ling.agua && <td>{c.saldoVasilhame}</td>}<td>{dataBr(c.ultimaEntregaEm)}</td></tr>
               ))}</tbody>
             </table></div>
           </section>
@@ -388,7 +389,7 @@ export default function DepositoAgua() {
                   </select>
                 </label>
                 <label>CPF ou CNPJ<input value={clienteForm.documento} onChange={(e) => setClienteForm({ ...clienteForm, documento: e.target.value })} /></label>
-                <label>Inscrição estadual (empresa)<input value={clienteForm.ie} onChange={(e) => setClienteForm({ ...clienteForm, ie: e.target.value })} /></label>
+                {ling.fiscal && <label>Inscrição estadual (empresa)<input value={clienteForm.ie} onChange={(e) => setClienteForm({ ...clienteForm, ie: e.target.value })} /></label>}
                 <label>Telefone / WhatsApp<input value={clienteForm.telefone} onChange={(e) => setClienteForm({ ...clienteForm, telefone: e.target.value })} /></label>
                 <label>Endereço<input value={clienteForm.endereco} onChange={(e) => setClienteForm({ ...clienteForm, endereco: e.target.value })} /></label>
                 <label>Bairro<input value={clienteForm.bairro} onChange={(e) => setClienteForm({ ...clienteForm, bairro: e.target.value })} /></label>
@@ -405,12 +406,12 @@ export default function DepositoAgua() {
             {produtos.map((p) => (
               <div className="cartao" key={p._id}>
                 <div className="rotulo">{p.nome}</div>
-                <div className="valor">{p.estoqueCheios} cheios</div>
-                <div className="detalhe">{p.estoqueVazios} vazios no depósito · aviso abaixo de {p.estoqueMinimo}</div>
+                <div className="valor">{p.estoqueCheios}{ling.agua ? ' cheios' : ' em estoque'}</div>
+                <div className="detalhe">{ling.agua ? `${p.estoqueVazios} vazios no depósito · ` : ''}aviso abaixo de {p.estoqueMinimo}</div>
               </div>
             ))}
-            <div className="cartao"><div className="rotulo">Vasilhames na rua</div><div className="valor">{d.vasilhameNaRua}</div>
-              <div className="detalhe">Valor de reposição parado: {brl(d.vasilhameNaRua * config.valorReposicaoVasilhame)}</div></div>
+            {ling.agua && <div className="cartao"><div className="rotulo">Vasilhames na rua</div><div className="valor">{d.vasilhameNaRua}</div>
+              <div className="detalhe">Valor de reposição parado: {brl(d.vasilhameNaRua * config.valorReposicaoVasilhame)}</div></div>}
           </div>
           <section className="painel">
             <h2>Ajuste manual de estoque</h2>
@@ -421,9 +422,9 @@ export default function DepositoAgua() {
                     {produtos.map((p) => <option key={p._id} value={p._id}>{p.nome}</option>)}
                   </select>
                 </label>
-                <label>Cheios (+ entra, − sai)<input type="number" step="1" value={ajuste.cheiosDelta} onChange={(e) => setAjuste({ ...ajuste, cheiosDelta: Number(e.target.value) })} /></label>
-                <label>Vazios (+ entra, − sai)<input type="number" step="1" value={ajuste.vaziosDelta} onChange={(e) => setAjuste({ ...ajuste, vaziosDelta: Number(e.target.value) })} /></label>
-                <label>Motivo<input value={ajuste.motivo} onChange={(e) => setAjuste({ ...ajuste, motivo: e.target.value })} required placeholder="Ex.: galão quebrado" /></label>
+                <label>{ling.ajusteEstoqueRotulo}<input type="number" step="1" value={ajuste.cheiosDelta} onChange={(e) => setAjuste({ ...ajuste, cheiosDelta: Number(e.target.value) })} /></label>
+                {ling.agua && <label>Vazios (+ entra, − sai)<input type="number" step="1" value={ajuste.vaziosDelta} onChange={(e) => setAjuste({ ...ajuste, vaziosDelta: Number(e.target.value) })} /></label>}
+                <label>Motivo<input value={ajuste.motivo} onChange={(e) => setAjuste({ ...ajuste, motivo: e.target.value })} required placeholder={ling.motivoAjustePlaceholder} /></label>
               </div>
               <div className="acoes"><button className="botao" type="submit">Ajustar</button></div>
             </form>
@@ -431,9 +432,9 @@ export default function DepositoAgua() {
           <section className="painel">
             <h2>Movimentos recentes</h2>
             <div className="tabela-wrap"><table>
-              <thead><tr><th>Data</th><th>Tipo</th><th>Cheios</th><th>Vazios</th><th>Motivo</th></tr></thead>
+              <thead><tr><th>Data</th><th>Tipo</th><th>{ling.agua ? 'Cheios' : 'Estoque'}</th>{ling.agua && <th>Vazios</th>}<th>Motivo</th></tr></thead>
               <tbody>{(dados.movimentos || []).slice(0, 20).map((m) => (
-                <tr key={m._id}><td>{dataBr(m.createdAt)}</td><td>{m.tipo}</td><td>{m.cheiosDelta}</td><td>{m.vaziosDelta}</td><td>{m.motivo}</td></tr>
+                <tr key={m._id}><td>{dataBr(m.createdAt)}</td><td>{m.tipo}</td><td>{m.cheiosDelta}</td>{ling.agua && <td>{m.vaziosDelta}</td>}<td>{m.motivo}</td></tr>
               ))}</tbody>
             </table></div>
           </section>
@@ -539,11 +540,11 @@ export default function DepositoAgua() {
             <h2>Dinheiro do mês, sem jargão</h2>
             <div className="grade">
               <div className="cartao"><div className="rotulo">Quanto entrou</div><div className="valor">{brl(contaDoMes.entrou)}</div><div className="detalhe">Recebido sem fiado: {brl(f.recebimentosMes)}</div></div>
-              <div className="cartao"><div className="rotulo">Custo de cada galão</div><div className="valor">{brl(f.custoVariavelPorGalao)}</div><div className="detalhe">Compra + entrega. Sobra {brl(f.margemContribuicaoPorGalao)} por galão ({f.margemPercentual}%)</div></div>
-              <div className="cartao"><div className="rotulo">Contas fixas do mês</div><div className="valor">{brl(f.custosFixosMes)}</div><div className="detalhe">Precisa vender {f.pontoEquilibrioGaloes ?? '—'} galões/mês só para empatar</div></div>
+              <div className="cartao"><div className="rotulo">{ling.custoUnitarioRotulo}</div><div className="valor">{brl(f.custoVariavelPorGalao)}</div><div className="detalhe">Compra + entrega. Sobra {brl(f.margemContribuicaoPorGalao)} por {ling.unidadeSingular} ({f.margemPercentual}%)</div></div>
+              <div className="cartao"><div className="rotulo">Contas fixas do mês</div><div className="valor">{brl(f.custosFixosMes)}</div><div className="detalhe">Precisa vender {f.pontoEquilibrioGaloes ?? '—'} {ling.unidade}/mês só para empatar</div></div>
               <div className="cartao"><div className="rotulo">Pode tirar (pró-labore seguro)</div><div className="valor">{brl(contaDoMes.podeTirar)}</div><div className="detalhe">{config.percentualProlabore}% do que sobra depois de completar a reserva</div></div>
               <div className="cartao"><div className="rotulo">Sobrou do mês depois de tirar</div><div className="valor">{brl(contaDoMes.sobraDoMes)}</div><div className="detalhe">Entrou − custo − imposto/reserva − pode tirar</div></div>
-              <div className="cartao"><div className="rotulo">Precisa ficar no caixa (giro)</div><div className="valor">{brl(contaDoMes.precisaFicarNoCaixa)}</div><div className="detalhe">Estoque + fiado + vasilhames na rua − prazo do fornecedor</div></div>
+              <div className="cartao"><div className="rotulo">Precisa ficar no caixa (giro)</div><div className="valor">{brl(contaDoMes.precisaFicarNoCaixa)}</div><div className="detalhe">{ling.giroDetalhe}</div></div>
               <div className="cartao"><div className="rotulo">Recebido menos compras e contas (caixa livre)</div><div className="valor">{brl(f.caixaLivreMes)}</div><div className="detalhe">Resultado do mês: {brl(f.resultadoOperacionalMes)}</div></div>
             </div>
           </section>
@@ -567,7 +568,7 @@ export default function DepositoAgua() {
           </section>
 
 
-          {config.modulos?.auxiliaresCusto && (
+          {modulos.auxiliaresCusto && (
             <section className="painel" aria-label="Auxiliar de custo de energia">
               <h2>Auxiliar de custo: energia dos equipamentos</h2>
               <p className="sub">
@@ -640,10 +641,10 @@ export default function DepositoAgua() {
             <h2>Se o fornecedor aumentar, qual preço cobrar?</h2>
             <div className="campos" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12 }}>
               <label>Custo novo de compra (R$)<input type="number" step="0.01" min="0" value={simulador.custoCompra} onChange={(e) => setSimulador({ ...simulador, custoCompra: Number(e.target.value) })} /></label>
-              <label>Custo de entrega por galão (R$)<input type="number" step="0.01" min="0" value={simulador.custoEntregaPorGalao} onChange={(e) => setSimulador({ ...simulador, custoEntregaPorGalao: Number(e.target.value) })} /></label>
+              <label>{ling.custoEntregaRotulo}<input type="number" step="0.01" min="0" value={simulador.custoEntregaPorGalao} onChange={(e) => setSimulador({ ...simulador, custoEntregaPorGalao: Number(e.target.value) })} /></label>
               <label>Margem que você quer (%)<input type="number" step="1" min="0" max="90" value={simulador.margemDesejadaPercentual} onChange={(e) => setSimulador({ ...simulador, margemDesejadaPercentual: Number(e.target.value) })} /></label>
             </div>
-            <p>Preço sugerido: <strong>{brl(simulacao.precoSugerido)}</strong> (custo total {brl(simulacao.custoPorGalao)}, sobra {brl(simulacao.lucroPorGalao)} por galão).</p>
+            <p>Preço sugerido: <strong>{brl(simulacao.precoSugerido)}</strong> (custo total {brl(simulacao.custoPorGalao)}, sobra {brl(simulacao.lucroPorGalao)} por {ling.unidadeSingular}).</p>
           </section>
         </>
       )}
@@ -660,13 +661,13 @@ export default function DepositoAgua() {
               <textarea rows={4} value={caderninho.clientesTexto} onChange={(e) => setCaderninho({ ...caderninho, clientesTexto: e.target.value })}
                 placeholder={'Maria Silva;11999990001;Centro;PF'} />
             </label>
-            <label>Fiado aberto — cliente;valor;vencimento (AAAA-MM-DD)
+            {ling.fiado && <label>Fiado aberto — cliente;valor;vencimento (AAAA-MM-DD)
               <textarea rows={3} value={caderninho.fiadoTexto} onChange={(e) => setCaderninho({ ...caderninho, fiadoTexto: e.target.value })}
                 placeholder={'Maria Silva;26,00;2027-01-15'} />
-            </label>
+            </label>}
             <label>Estoque inicial — produto;preço;custo;quantidade
               <textarea rows={3} value={caderninho.estoqueTexto} onChange={(e) => setCaderninho({ ...caderninho, estoqueTexto: e.target.value })}
-                placeholder={'Água mineral 20L;13,00;7,00;48'} />
+                placeholder={ling.agua ? 'Água mineral 20L;13,00;7,00;48' : 'Produto de exemplo;13,00;7,00;48'} />
             </label>
             <label>Custos fixos — nome;valor por mês
               <textarea rows={3} value={caderninho.custosTexto} onChange={(e) => setCaderninho({ ...caderninho, custosTexto: e.target.value })}
@@ -708,7 +709,8 @@ export default function DepositoAgua() {
           }}>
             <div className="campos">
               {[
-                ['razaoSocial', 'Razão social / nome do MEI'], ['cnpj', 'CNPJ'], ['ie', 'Inscrição estadual'],
+                ['razaoSocial', 'Razão social / nome do MEI'], ['cnpj', 'CNPJ'],
+                ...(ling.fiscal ? [['ie', 'Inscrição estadual']] : []),
                 ['logradouro', 'Rua'], ['numeroEndereco', 'Número'], ['bairro', 'Bairro'],
                 ['municipio', 'Cidade'], ['codigoMunicipio', 'Código IBGE da cidade'], ['uf', 'UF'], ['cep', 'CEP'],
               ].map(([campo, rotulo]) => (
@@ -716,16 +718,16 @@ export default function DepositoAgua() {
                   <input value={configForm[campo] || ''} onChange={(e) => setConfigForm({ ...configForm, [campo]: e.target.value })} />
                 </label>
               ))}
-              <label>Ambiente fiscal
+              {ling.fiscal && <label>Ambiente fiscal
                 <select value={configForm.ambienteFiscal} onChange={(e) => setConfigForm({ ...configForm, ambienteFiscal: e.target.value })}>
                   <option value="homologacao">Homologação (teste, sem valor fiscal)</option>
                   <option value="producao">Produção (nota de verdade)</option>
                 </select>
-              </label>
+              </label>}
               {[
-                ['serieNFe', 'Série da NF-e'], ['tetoMeiAnual', 'Teto do MEI no ano (R$)'],
-                ['precoPadrao', 'Preço padrão do galão (R$)'], ['custoEntregaPorGalao', 'Custo de entrega por galão (R$)'],
-                ['valorReposicaoVasilhame', 'Valor de reposição do vasilhame (R$)'],
+                ...(ling.fiscal ? [['serieNFe', 'Série da NF-e'], ['tetoMeiAnual', 'Teto do MEI no ano (R$)']] : []),
+                ...(ling.agua ? [['precoPadrao', 'Preço padrão do galão (R$)'], ['custoEntregaPorGalao', 'Custo de entrega por galão (R$)'],
+                ['valorReposicaoVasilhame', 'Valor de reposição do vasilhame (R$)']] : []),
                 ['percentualProlabore', 'Pode tirar: % do que sobra'],
                 ['reservaGiroAlvo', 'Reserva de giro que quer juntar (R$)'],
                 ['reservaGiroAtual', 'Reserva de giro que já tem (R$)'],
@@ -764,10 +766,10 @@ export default function DepositoAgua() {
             {config.branding?.themeColor ? ` · cor ${config.branding.themeColor}` : ''}.
             Cada vendedor vê a própria marca no celular, sem aplicativo separado.
           </p>
-          <p className="sub" style={{ marginTop: 14 }}>
+          {ling.fiscal && <p className="sub" style={{ marginTop: 14 }}>
             O certificado A1 nunca fica nesta tela nem no navegador: ele mora no cofre do servidor.
             Senha do gov.br também nunca é pedida ou guardada aqui.
-          </p>
+          </p>}
         </section>
       )}
       {aba === 'master' && aguaDemoMode && (

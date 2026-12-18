@@ -1,5 +1,6 @@
 import api from './api.jsx';
 import { gerarEstadoDemo, montarDashboardDemo, montarFinanceiroDemo } from './aguaDemoSeed.js';
+import { resolverDependencias } from '../config/modulosComercio.js';
 
 /**
  * Serviço da vertical Depósito de Água.
@@ -8,7 +9,7 @@ import { gerarEstadoDemo, montarDashboardDemo, montarFinanceiroDemo } from './ag
  * - Fora da demo: API real /api/agua (auth + tenant do PDV genérico).
  */
 export const aguaDemoMode = import.meta.env?.VITE_DEMO_MODE === 'true';
-const CHAVE = 'pdv:agua-demo:v4';
+const CHAVE = 'pdv:agua-demo:v5';
 const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 let seq = 100;
 const novoId = (p) => `${p}-${Date.now()}-${seq += 1}`;
@@ -124,10 +125,10 @@ export async function registrarVendaAgua(dados) {
   if (!cliente || !produto) throw new Error('Cliente e produto são obrigatórios.');
   const quantidade = Number(dados.quantidade);
   const vazios = Number(dados.vaziosRecolhidos || 0);
-  if (quantidade > produto.estoqueCheios) throw new Error('Estoque de galões cheios insuficiente para esta venda.');
+  if (quantidade > produto.estoqueCheios) throw new Error(estado.config.modulos?.aguaVasilhame ? 'Estoque de galões cheios insuficiente para esta venda.' : 'Estoque insuficiente para esta venda.');
   produto.estoqueCheios -= quantidade;
   produto.estoqueVazios += vazios;
-  cliente.saldoVasilhame = Math.max(0, cliente.saldoVasilhame + quantidade - vazios);
+  if (estado.config.modulos?.aguaVasilhame) cliente.saldoVasilhame = Math.max(0, cliente.saldoVasilhame + quantidade - vazios);
   cliente.ultimaEntregaEm = new Date().toISOString();
   const preco = Number(dados.precoUnitario) > 0 ? Number(dados.precoUnitario) : produto.preco;
   const venda = {
@@ -143,7 +144,9 @@ export async function registrarVendaAgua(dados) {
       vencimento: new Date(Date.now() + 15 * 86400000).toISOString(), status: 'aberto', baixas: [],
     });
   }
-  if (cliente.tipoPessoa === 'PJ') {
+  if (!estado.config.modulos?.fiscalNfe) {
+    // Sem módulo fiscal, a venda não gera documento nenhum.
+  } else if (cliente.tipoPessoa === 'PJ') {
     estado.fiscal.push({
       _id: novoId('doc'), tipo: 'nfe55', competencia: null, clienteId: cliente._id, vendaIds: [venda._id],
       quantidadeVendas: 1, valorTotal: venda.total, status: 'pendente', serie: estado.config.serieNFe,
@@ -438,11 +441,18 @@ export async function salvarTenantMaster(tenant) {
 /** Aplica a cara montada pelo Master na loja da demonstração. */
 export async function aplicarTenantMaster(tenant) {
   if (!aguaDemoMode) throw new Error('Aplicar é salvar no Master; o cliente vê ao entrar na loja dele.');
-  const estado = lerEstado();
+  const anterior = lerEstado();
+  // A cara aplicada troca também os dados fictícios pelo modelo do tenant:
+  // espetaria não abre vendendo água mineral nem falando de vasilhame.
+  const estado = gerarEstadoDemo(new Date(), tenant.modelo);
+  estado.masterTenants = anterior.masterTenants || estado.masterTenants;
   estado.config = {
     ...estado.config,
     razaoSocial: tenant.nome,
-    modulos: { ...tenant.modulos },
+    modelo: tenant.modelo,
+    ramo: tenant.modelo,
+    // Módulos explícitos (ligado/desligado), sem padrão escondido.
+    modulos: resolverDependencias(tenant.modulos).modulos,
     branding: { ...estado.config.branding, name: tenant.nome, themeColor: tenant.cor || estado.config.branding.themeColor },
   };
   salvarEstado(estado);

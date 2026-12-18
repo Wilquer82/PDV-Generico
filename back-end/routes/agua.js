@@ -71,11 +71,12 @@ router.get('/dashboard', async (req, res, next) => {
     const vazios = produtos.reduce((s, p) => s + p.estoqueVazios, 0);
     const vasilhameNaRua = clientes.reduce((s, c) => s + c.saldoVasilhame, 0);
     const alertas = [];
+    const aguaLigada = moduloAtivo(req.tenant, 'aguaVasilhame');
     produtos.filter((p) => p.estoqueCheios <= p.estoqueMinimo)
-      .forEach((p) => alertas.push(`Estoque baixo: ${p.nome} com ${p.estoqueCheios} cheios (mínimo ${p.estoqueMinimo}).`));
-    if (fiadoVencido.length) alertas.push(`${fiadoVencido.length} fiado(s) vencido(s).`);
+      .forEach((p) => alertas.push(`Estoque baixo: ${p.nome} com ${p.estoqueCheios}${aguaLigada ? ' cheios' : ' em estoque'} (mínimo ${p.estoqueMinimo}).`));
+    if (moduloAtivo(req.tenant, 'fiado') && fiadoVencido.length) alertas.push(`${fiadoVencido.length} fiado(s) vencido(s).`);
     const percentualTeto = config.tetoMeiAnual ? (totalAno / config.tetoMeiAnual) * 100 : 0;
-    if (percentualTeto >= 80) alertas.push(`Faturamento do ano em ${percentualTeto.toFixed(1)}% do teto do MEI.`);
+    if (moduloAtivo(req.tenant, 'fiscalNfe') && percentualTeto >= 80) alertas.push(`Faturamento do ano em ${percentualTeto.toFixed(1)}% do teto do MEI.`);
     const competencia = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
     const consolidado = await AguaFiscalDoc.findOne({ tipo: 'consolidado_mensal_pf', competencia }).lean();
     const pjMes = await AguaFiscalDoc.find({ tipo: 'nfe55', createdAt: { $gte: inicioDoMes() } }).lean();

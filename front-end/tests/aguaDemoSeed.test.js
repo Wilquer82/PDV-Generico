@@ -100,3 +100,27 @@ test('dia 18: números da tela principal são os de depósito pequeno', () => {
   assert.equal(dashboard.fechamentoMes.pjValor, 468);
   assert.equal(dashboard.fechamentoMes.pjNotas, 6);
 });
+
+
+test('cada modelo da demo fala a própria língua, sem resíduo de outro nicho', () => {
+  const hoje = new Date(2026, 11, 18);
+  for (const modelo of ['comercio_simples', 'espetaria', 'restaurante', 'mercado']) {
+    const estado = gerarEstadoDemo(hoje, modelo);
+    const texto = [
+      ...estado.produtos.map((x) => x.nome), ...estado.clientes.map((x) => x.nome),
+      ...estado.custosFixos.map((x) => x.nome), ...estado.equipamentos.map((x) => x.nome),
+      ...estado.movimentos.map((x) => x.motivo), estado.config.branding.name,
+    ].join(' ');
+    assert.ok(!/água mineral|galão|vasilhame|depósito/i.test(texto), modelo);
+    assert.equal(estado.config.modelo, modelo);
+    assert.equal(estado.config.modulos.aguaVasilhame, false, modelo);
+    assert.ok(estado.vendas.every((v) => v.vaziosRecolhidos === 0), modelo);
+    assert.ok(estado.clientes.every((c) => c.saldoVasilhame === 0), modelo);
+  }
+  const espetaria = gerarEstadoDemo(hoje, 'espetaria');
+  assert.equal(espetaria.config.modulos.fiscalNfe, false);
+  assert.match(espetaria.produtos[0].nome, /Espeto/);
+  const agua = gerarEstadoDemo(hoje, 'deposito_agua');
+  assert.equal(agua.config.modulos.aguaVasilhame, true);
+  assert.match(agua.produtos[0].nome, /Água mineral/);
+});

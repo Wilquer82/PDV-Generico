@@ -8,13 +8,14 @@
  * mês e a conta do mês fecham entre si em qualquer dia (1, 18 ou 31).
  */
 import { resumirEnergia } from './custoEnergia.js';
+import { modulosDoModelo } from '../config/modulosComercio.js';
 
 const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 
 // Galões por dia de um depósito pequeno, com variação plausível.
 const GALOES_POR_DIA = [18, 21, 19, 22, 20, 17, 23];
 
-function gerarVendasDoMes(hoje) {
+function gerarVendasDoMes(hoje, preco = 13, agua = true) {
   const vendas = [];
   const fiados = [];
   const fiscal = [];
@@ -38,8 +39,8 @@ function gerarVendasDoMes(hoje) {
     if (galoesPj > 0) {
       const venda = {
         _id: `v-dia-${dia}-pj`, clienteId: 'cli-2', produtoId: 'prod-20',
-        quantidade: galoesPj, vaziosRecolhidos: galoesPj - 1, precoUnitario: 13,
-        total: round2(galoesPj * 13), formaPagamento: 'pix', entregueEm: data.toISOString(),
+        quantidade: galoesPj, vaziosRecolhidos: agua ? galoesPj - 1 : 0, precoUnitario: preco,
+        total: round2(galoesPj * preco), formaPagamento: 'pix', entregueEm: data.toISOString(),
         statusEntrega: 'entregue',
       };
       vendas.push(venda);
@@ -64,8 +65,8 @@ function gerarVendasDoMes(hoje) {
       const venda = {
         _id: `v-dia-${dia}-pf-${indice + 1}`, clienteId: parte.clienteId, produtoId: 'prod-20',
         quantidade: parte.quantidade,
-        vaziosRecolhidos: ehFiado ? parte.quantidade - 1 : parte.quantidade,
-        precoUnitario: 13, total: round2(parte.quantidade * 13),
+        vaziosRecolhidos: agua ? (ehFiado ? parte.quantidade - 1 : parte.quantidade) : 0,
+        precoUnitario: preco, total: round2(parte.quantidade * preco),
         formaPagamento: ehFiado ? 'fiado' : (dia % 4 === 0 && indice === 0 ? 'dinheiro' : 'pix'),
         entregueEm: new Date(hoje.getFullYear(), hoje.getMonth(), dia, indice === 0 ? 11 : 15).toISOString(),
         // A última venda de hoje ainda está a entregar: acompanhamento mostra.
@@ -78,9 +79,9 @@ function gerarVendasDoMes(hoje) {
       if (ehFiado) {
         fiados.push({
           _id: 'f-1', clienteId: parte.clienteId, vendaId: venda._id,
-          valor: venda.total, valorPago: round2(venda.total - 13),
+          valor: venda.total, valorPago: round2(venda.total - preco),
           vencimento: new Date(hoje.getTime() + 13 * 86400000).toISOString(),
-          status: venda.total > 13 ? 'parcial' : 'aberto', baixas: [],
+          status: venda.total > preco ? 'parcial' : 'aberto', baixas: [],
         });
       }
     });
@@ -90,45 +91,124 @@ function gerarVendasDoMes(hoje) {
   return { vendas, fiados, fiscal };
 }
 
-export function gerarEstadoDemo(hoje = new Date()) {
+
+/**
+ * Cara fictícia de cada modelo: aplicar um tenant no Master troca também os
+ * dados de exemplo — espetaria não vende água mineral, mercado não fala de
+ * vasilhame. Os números seguem a mesma regra de coerência do depósito.
+ */
+const produtoDemo = (id, codigo, nome, preco, custo, estoque, minimo, extra = {}) => ({
+  _id: id, codigo, gtin: '', nome, ncm: '', unidade: 'UN', preco, custo,
+  estoqueCheios: estoque, estoqueVazios: 0, estoqueMinimo: minimo,
+  cfopVenda: '', csosn: '', perfilFiscalValidadoContador: false, ...extra,
+});
+const custoDemo = (id, nome, valorMensal) => ({ _id: id, nome, valorMensal });
+const equipamentoDemo = (id, nome, potenciaW, horasDia, diasMes) => ({
+  _id: id, nome, potenciaW, horasDia, diasMes, tarifaKwh: 0.85, ativo: true,
+});
+
+const VARIANTES_DEMO = {
+  deposito_agua: {
+    nome: 'Águas Exemplo (demonstração)', razaoSocial: 'Depósito Exemplo de Águas (demonstração)',
+    cor: '#14666b', preco: 13, custoEntrega: 1, agua: true,
+    modulosExtras: { auxiliaresCusto: true }, clientePj: 'Mercado Bom Preço (exemplo)',
+    produtos: [
+      produtoDemo('prod-20', 'AG20', 'Água mineral 20L retornável', 13, 7, 48, 15,
+        { ncm: '22011000', estoqueVazios: 22, cfopVenda: '5405', csosn: '500' }),
+      produtoDemo('prod-10', 'AG10', 'Água mineral 10L', 9, 5.5, 12, 5,
+        { ncm: '22011000', estoqueVazios: 4, cfopVenda: '5102', csosn: '102' }),
+    ],
+    custosFixos: [custoDemo('cf-1', 'Aluguel do depósito', 800),
+      custoDemo('cf-2', 'Internet e telefone', 120),
+      custoDemo('cf-3', 'Seguro e manutenção do veículo', 240)],
+    equipamentos: [equipamentoDemo('eq-1', 'Geladeira do depósito', 150, 24, 30)],
+    motivoCompra: 'NF-e de compra do fornecedor (demonstração)',
+  },
+  espetaria: {
+    nome: 'Espetaria Exemplo (demonstração)', razaoSocial: 'Espetaria Exemplo (demonstração)',
+    cor: '#9a3412', preco: 18, custoEntrega: 0, agua: false, clientePj: 'Empresa cliente (exemplo)',
+    produtos: [
+      produtoDemo('prod-20', 'ESP1', 'Espeto de carne (exemplo)', 18, 8, 120, 30),
+      produtoDemo('prod-10', 'REF1', 'Refrigerante lata (exemplo)', 7, 3.5, 80, 24),
+    ],
+    custosFixos: [custoDemo('cf-1', 'Aluguel do ponto', 900),
+      custoDemo('cf-2', 'Carvão e gás', 300), custoDemo('cf-3', 'Internet e telefone', 120)],
+    equipamentos: [equipamentoDemo('eq-1', 'Fritadeira elétrica', 3000, 6, 26),
+      equipamentoDemo('eq-2', 'Geladeira', 150, 24, 30)],
+    motivoCompra: 'Compra de mercadoria (demonstração)',
+  },
+  comercio_simples: {
+    nome: 'Lojinha Simples (demonstração)', razaoSocial: 'Lojinha Simples (demonstração)',
+    cor: '#166534', preco: 25, custoEntrega: 0, agua: false, clientePj: 'Empresa cliente (exemplo)',
+    produtos: [
+      produtoDemo('prod-20', 'ITEM1', 'Item de loja (exemplo)', 25, 12, 60, 15),
+      produtoDemo('prod-10', 'ITEM2', 'Acessório (exemplo)', 15, 7, 40, 10),
+    ],
+    custosFixos: [custoDemo('cf-1', 'Aluguel da loja', 700),
+      custoDemo('cf-2', 'Internet e telefone', 100)],
+    equipamentos: [],
+    motivoCompra: 'Compra de mercadoria (demonstração)',
+  },
+  restaurante: {
+    nome: 'Restaurante Exemplo (demonstração)', razaoSocial: 'Restaurante Exemplo (demonstração)',
+    cor: '#7c2d12', preco: 32, custoEntrega: 2, agua: false, clientePj: 'Empresa cliente (exemplo)',
+    produtos: [
+      produtoDemo('prod-20', 'PRATO1', 'Prato do dia (exemplo)', 32, 14, 90, 25),
+      produtoDemo('prod-10', 'SUCO1', 'Suco natural (exemplo)', 12, 5, 60, 20),
+    ],
+    custosFixos: [custoDemo('cf-1', 'Aluguel do salão', 1800),
+      custoDemo('cf-2', 'Gás e descartáveis', 400), custoDemo('cf-3', 'Internet e telefone', 150)],
+    equipamentos: [equipamentoDemo('eq-1', 'Fritadeira elétrica', 3000, 6, 26),
+      equipamentoDemo('eq-2', 'Estufa', 800, 8, 26)],
+    motivoCompra: 'NF-e de compra do fornecedor (demonstração)',
+  },
+  mercado: {
+    nome: 'Mercado Exemplo (demonstração)', razaoSocial: 'Mercado Exemplo (demonstração)',
+    cor: '#1d4ed8', preco: 9, custoEntrega: 0, agua: false, clientePj: 'Empresa cliente (exemplo)',
+    produtos: [
+      produtoDemo('prod-20', 'PRAT1', 'Produto de prateleira (exemplo)', 9, 5.5, 200, 50),
+      produtoDemo('prod-10', 'PRAT2', 'Item de mercearia (exemplo)', 6, 3.5, 150, 40),
+    ],
+    custosFixos: [custoDemo('cf-1', 'Aluguel do mercado', 1200),
+      custoDemo('cf-2', 'Internet e telefone', 150)],
+    equipamentos: [equipamentoDemo('eq-1', 'Geladeira expositora', 250, 24, 30)],
+    motivoCompra: 'NF-e de compra do fornecedor (demonstração)',
+  },
+};
+
+export function gerarEstadoDemo(hoje = new Date(), modelo = 'deposito_agua') {
+  const variante = VARIANTES_DEMO[modelo] || VARIANTES_DEMO.deposito_agua;
+  const modeloEfetivo = VARIANTES_DEMO[modelo] ? modelo : 'deposito_agua';
   const diasAtras = (d) => new Date(hoje.getTime() - d * 86400000).toISOString();
-  const { vendas, fiados, fiscal } = gerarVendasDoMes(hoje);
+  const { vendas, fiados, fiscal } = gerarVendasDoMes(hoje, variante.preco, variante.agua);
   const galoesMes = vendas.reduce((s, v) => s + v.quantidade, 0);
   return {
     config: {
-      razaoSocial: 'Depósito Exemplo de Águas (demonstração)', cnpj: '', ie: '',
+      razaoSocial: variante.razaoSocial, cnpj: '', ie: '',
       logradouro: 'Rua das Fontes', numeroEndereco: '100', bairro: 'Centro',
       municipio: 'Lindóia', codigoMunicipio: '3527302', uf: 'SP', cep: '13950000',
       serieNFe: 1, proximoNumeroNFe: 1, ambienteFiscal: 'homologacao',
-      tetoMeiAnual: 110000, precoPadrao: 13, custoEntregaPorGalao: 1,
+      tetoMeiAnual: 110000, precoPadrao: variante.preco, custoEntregaPorGalao: variante.custoEntrega,
       valorReposicaoVasilhame: 25, percentualProlabore: 50,
       reservaGiroAlvo: 2000, reservaGiroAtual: 1700, dasMensal: 80, prazoFornecedorDias: 7,
-      ramo: 'deposito_agua',
-      modulos: { pedidoDireto: true, aguaVasilhame: true, fiscalNfe: true, fiado: true, entrega: true, comprasXml: true, auxiliaresCusto: true, comandas: false, mesas: false, delivery: false, cardapio: false, cozinha: false, insumos: false, producao: false, reservas: false, usuarios: false, impressoras: false, gestaoAvancada: false },
+      ramo: modeloEfetivo,
+      modelo: modeloEfetivo,
+      modulos: { ...modulosDoModelo(modeloEfetivo), ...(variante.modulosExtras || {}) },
       tarifaKwh: 0.85,
       widgetsAuxiliares: { energia: true },
-      branding: { name: 'Águas Exemplo (demonstração)', logoUrl: '', themeColor: '#14666b', tagline: 'Sair do caderninho' },
+      branding: { name: variante.nome, logoUrl: '', themeColor: variante.cor, tagline: 'Sair do caderninho' },
     },
-    produtos: [
-      { _id: 'prod-20', codigo: 'AG20', gtin: '', nome: 'Água mineral 20L retornável', ncm: '22011000', unidade: 'UN', preco: 13, custo: 7, estoqueCheios: 48, estoqueVazios: 22, estoqueMinimo: 15, cfopVenda: '5405', csosn: '500', perfilFiscalValidadoContador: false },
-      { _id: 'prod-10', codigo: 'AG10', gtin: '', nome: 'Água mineral 10L', ncm: '22011000', unidade: 'UN', preco: 9, custo: 5.5, estoqueCheios: 12, estoqueVazios: 4, estoqueMinimo: 5, cfopVenda: '5102', csosn: '102', perfilFiscalValidadoContador: false },
-    ],
+    produtos: variante.produtos,
     clientes: [
-      { _id: 'cli-1', nome: 'Maria Silva (exemplo)', tipoPessoa: 'PF', documento: '', ie: '', telefone: '19999990001', endereco: 'Rua A, 10', bairro: 'Centro', saldoVasilhame: 2, ultimaEntregaEm: diasAtras(0) },
-      { _id: 'cli-2', nome: 'Mercado Bom Preço (exemplo)', tipoPessoa: 'PJ', documento: '12345678000195', ie: '', telefone: '19999990002', endereco: 'Av. B, 200', bairro: 'Jardim', saldoVasilhame: 6, ultimaEntregaEm: diasAtras(hoje.getDate() % 3) },
-      { _id: 'cli-3', nome: 'João Santos (exemplo)', tipoPessoa: 'PF', documento: '', ie: '', telefone: '19999990003', endereco: 'Rua C, 30', bairro: 'Vila Nova', saldoVasilhame: 1, ultimaEntregaEm: diasAtras(0) },
+      { _id: 'cli-1', nome: 'Maria Silva (exemplo)', tipoPessoa: 'PF', documento: '', ie: '', telefone: '19999990001', endereco: 'Rua A, 10', bairro: 'Centro', saldoVasilhame: variante.agua ? 2 : 0, ultimaEntregaEm: diasAtras(0) },
+      { _id: 'cli-2', nome: variante.clientePj, tipoPessoa: 'PJ', documento: '12345678000195', ie: '', telefone: '19999990002', endereco: 'Av. B, 200', bairro: 'Jardim', saldoVasilhame: variante.agua ? 6 : 0, ultimaEntregaEm: diasAtras(hoje.getDate() % 3) },
+      { _id: 'cli-3', nome: 'João Santos (exemplo)', tipoPessoa: 'PF', documento: '', ie: '', telefone: '19999990003', endereco: 'Rua C, 30', bairro: 'Vila Nova', saldoVasilhame: variante.agua ? 1 : 0, ultimaEntregaEm: diasAtras(0) },
     ],
     vendas,
     fiados,
     fiscal,
-    custosFixos: [
-      { _id: 'cf-1', nome: 'Aluguel do depósito', valorMensal: 800 },
-      { _id: 'cf-2', nome: 'Internet e telefone', valorMensal: 120 },
-      { _id: 'cf-3', nome: 'Seguro e manutenção do veículo', valorMensal: 240 },
-    ],
-    equipamentos: [
-      { _id: 'eq-1', nome: 'Geladeira do depósito', potenciaW: 150, horasDia: 24, diasMes: 30, tarifaKwh: 0.85, ativo: true },
-    ],
+    custosFixos: variante.custosFixos,
+    equipamentos: variante.equipamentos,
     // Tenants que o Master (demonstração) já montou nesta sessão.
     masterTenants: [
       {
@@ -146,6 +226,14 @@ export function gerarEstadoDemo(hoje = new Date()) {
         modelo: 'comercio_simples', cor: '#166534',
         modulos: { pedidoDireto: true, fiado: true },
       },
+      {
+        id: 'tenant-restaurante', nome: 'Restaurante Exemplo (demonstração)', dono: 'Dona do restaurante (exemplo)',
+        modelo: 'restaurante', cor: '#7c2d12', modulos: modulosDoModelo('restaurante'),
+      },
+      {
+        id: 'tenant-mercado', nome: 'Mercado Exemplo (demonstração)', dono: 'Dono do mercado (exemplo)',
+        modelo: 'mercado', cor: '#1d4ed8', modulos: modulosDoModelo('mercado'),
+      },
     ],
     movimentos: [
       // Compra do mês repõe o que vendeu, abatendo o estoque que já havia:
@@ -153,7 +241,7 @@ export function gerarEstadoDemo(hoje = new Date()) {
       {
         _id: 'm-compra-mes', produtoId: 'prod-20', tipo: 'entrada_compra',
         cheiosDelta: Math.max(0, galoesMes - 20), vaziosDelta: 0,
-        motivo: 'NF-e de compra do fornecedor (demonstração)',
+        motivo: variante.motivoCompra,
         createdAt: new Date(hoje.getFullYear(), hoje.getMonth(), Math.min(3, hoje.getDate()), 9).toISOString(),
       },
     ],
@@ -169,11 +257,11 @@ export function montarDashboardDemo(estado, agora = new Date()) {
   const fiadosAbertos = estado.fiados.filter((f) => f.status !== 'pago');
   const alertas = [];
   estado.produtos.filter((p) => p.estoqueCheios <= p.estoqueMinimo)
-    .forEach((p) => alertas.push(`Estoque baixo: ${p.nome} com ${p.estoqueCheios} cheios (mínimo ${p.estoqueMinimo}).`));
+    .forEach((p) => alertas.push(`Estoque baixo: ${p.nome} com ${p.estoqueCheios}${estado.config.modulos?.aguaVasilhame ? ' cheios' : ' em estoque'} (mínimo ${p.estoqueMinimo}).`));
   const vencidos = fiadosAbertos.filter((f) => new Date(f.vencimento) < agora);
-  if (vencidos.length) alertas.push(`${vencidos.length} fiado(s) vencido(s).`);
+  if (estado.config.modulos?.fiado && vencidos.length) alertas.push(`${vencidos.length} fiado(s) vencido(s).`);
   const percentual = estado.config.tetoMeiAnual ? round2((totalAno / estado.config.tetoMeiAnual) * 100) : 0;
-  if (percentual >= 80) alertas.push(`Faturamento do ano em ${percentual}% do teto do MEI.`);
+  if (estado.config.modulos?.fiscalNfe && percentual >= 80) alertas.push(`Faturamento do ano em ${percentual}% do teto do MEI.`);
   const competencia = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}`;
   const consolidado = estado.fiscal.find((d) => d.tipo === 'consolidado_mensal_pf' && d.competencia === competencia);
   const pjMes = estado.fiscal.filter((d) => d.tipo === 'nfe55' && mesmoMes(d.createdAt));
