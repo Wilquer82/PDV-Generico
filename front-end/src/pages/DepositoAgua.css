@@ -119,3 +119,19 @@
 }
 .agua .fiscal-item .detalhe { color: var(--agua-muted); font-size: 0.9rem; margin-top: 4px; }
 .agua .fiscal-item .acoes { margin-top: 10px; }
+
+.agua .modulos-lista { display: grid; gap: 10px; margin-bottom: 16px; }
+.agua .modulo-linha {
+  display: flex; align-items: center; gap: 12px;
+  border: 1px solid var(--agua-border); border-radius: 12px;
+  background: var(--agua-surface); padding: 12px 14px;
+}
+.agua .modulo-texto { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.agua .modulo-texto span { color: var(--agua-muted); font-size: 0.88rem; line-height: 1.4; }
+.agua .modulo-toggle {
+  min-width: 104px; min-height: 48px; flex-shrink: 0;
+  border-radius: 999px; border: 1px solid var(--agua-border);
+  background: var(--agua-bg); color: var(--agua-muted);
+  font-size: 0.95rem; font-weight: 700; cursor: pointer; padding: 0 16px;
+}
+.agua .modulo-toggle.ligado { background: var(--agua-accent); border-color: var(--agua-accent); color: var(--agua-accent-text); }

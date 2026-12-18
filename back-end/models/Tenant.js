@@ -51,6 +51,15 @@ const tenantSchema = new mongoose.Schema({
     fiscalNfe: { type: Boolean, default: true },
     fiado: { type: Boolean, default: true },
     entrega: { type: Boolean, default: true },
+    // Cara enxuta: recursos do PDV genérico desligados por padrão.
+    comandas: { type: Boolean, default: false },
+    mesas: { type: Boolean, default: false },
+    delivery: { type: Boolean, default: false },
+    cardapio: { type: Boolean, default: false },
+    cozinha: { type: Boolean, default: false },
+    producao: { type: Boolean, default: false },
+    reservas: { type: Boolean, default: false },
+    gestaoAvancada: { type: Boolean, default: false },
   },
 }, { timestamps: true });
 

@@ -7,6 +7,9 @@ import api from '../services/api.jsx';
 import { APP_GIT_HASH } from '../services/appVersion.js';
 import NovidadesModal from './NovidadesModal.jsx';
 import { branding } from '../config/branding.js';
+import { menuEnxuto, lerModulosPublicados, normalizarModulos, moduloDaRota, moduloLigado, rotuloModulo, EVENTO_MODULOS } from '../config/modulosComercio.js';
+
+const demoMode = import.meta.env?.VITE_DEMO_MODE === 'true';
 
 const gruposMenu = [
   {
@@ -86,6 +89,8 @@ const pageIcons = {
   '/contas-receber': { icon: '💰', title: 'A Receber' },
   '/usuarios': { icon: '👥', title: 'Usuários' },
   '/dashboard': { icon: '📊', title: 'Dashboard' },
+  '/agua': { icon: '🏠', title: 'Meu Comércio' },
+  '/comercio': { icon: '🏠', title: 'Meu Comércio' },
   '/producao/fichas': { icon: '📋', title: 'Ficha técnica' },
   '/producao': { icon: '🧪', title: 'Produção' },
   '/compras': { icon: '🧾', title: 'Compras' },
@@ -112,6 +117,17 @@ export default function Layout({ children }) {
   }, [mobileMenuOpen]);
   const [gruposAbertos, setGruposAbertos] = useState({ atendimento: true });
   const [entregasPendentes, setEntregasPendentes] = useState(0);
+  // Cara enxuta do comércio simples: demo sempre; tenant real quando a
+  // loja publica seus módulos (Meu Comércio). Restaurante/genérico sem
+  // módulos publicados mantém o menu completo de sempre.
+  const [modulosComercio, setModulosComercio] = useState(() => lerModulosPublicados());
+  useEffect(() => {
+    const aoMudar = (e) => setModulosComercio(normalizarModulos(e.detail));
+    window.addEventListener(EVENTO_MODULOS, aoMudar);
+    return () => window.removeEventListener(EVENTO_MODULOS, aoMudar);
+  }, []);
+  const perfilEnxuto = demoMode || modulosComercio !== null;
+  const modulosEfetivos = normalizarModulos(modulosComercio);
   const [comandasAbertas, setComandasAbertas] = useState(0);
 
   const userRole = user?.role;
@@ -183,7 +199,6 @@ export default function Layout({ children }) {
   };
 
   const pageInfo = Object.entries(pageIcons).find(([path]) => pathAtivo.startsWith(path));
-  const iconePagina = pageInfo ? pageInfo[1].icon : '';
   const tituloPagina = pageInfo ? pageInfo[1].title : 'Atendimento';
 
   const visibleGroups = () => {
@@ -246,35 +261,28 @@ export default function Layout({ children }) {
     );
   };
 
-  const groups = visibleGroups();
+  const groups = perfilEnxuto ? menuEnxuto(modulosEfetivos) : visibleGroups();
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg-primary)', fontFamily: 'var(--font-body)', color: 'var(--text-primary)', transition: 'background-color 0.3s ease, color 0.3s ease' }}>
       <NovidadesModal />
       <header id="header-mobile">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
           <button type="button" className="hamburger" onClick={() => toggleMobileMenu(true)} aria-label="Abrir menu" aria-expanded={mobileMenuOpen}>
             &#9776;
           </button>
-          <span style={{ fontSize: 22, lineHeight: 1 }}>{iconePagina}</span>
           <h1 style={{ fontSize: 17, fontWeight: 700, margin: 0, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tituloPagina}</h1>
         </div>
-        <div style={{ display: 'flex', borderRadius: 10, overflow: 'hidden', border: '1px solid var(--border-color)', height: 38, flexShrink: 0 }}>
-          <button onClick={toggleTheme} style={{ background: 'transparent', color: 'var(--text-primary)', border: '1px solid var(--border-color)', borderRight: '1px solid var(--border-color)', padding: '0 10px', fontWeight: 700, fontSize: 16, cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 4 }} title={isDark ? 'Modo claro' : 'Modo escuro'}>
-            {isDark ? '☀️' : '🌙'}
-          </button>
-          <div style={{ background: 'var(--success-bg)', color: 'var(--success-text)', display: 'flex', alignItems: 'center', gap: 6, padding: '0 10px', fontWeight: 700, fontSize: 13 }}>
-            <div style={{ width: 22, height: 22, borderRadius: '50%', background: 'rgba(255,255,255,.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, flexShrink: 0 }}>{user?.username?.[0]?.toUpperCase()}</div>
-            <span style={{ maxWidth: 70, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user?.username}</span>
-          </div>
-          <button onClick={() => setShowConfirm(true)} style={{ background: 'var(--error-bg)', color: 'var(--error-text)', border: 'none', borderLeft: '1px solid rgba(255,255,255,.2)', padding: '0 14px', fontWeight: 700, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' }}>Sair</button>
-        </div>
-        <StatusConexao compacto />
+        <button type="button" onClick={toggleTheme} aria-label={isDark ? 'Modo claro' : 'Modo escuro'} title={isDark ? 'Modo claro' : 'Modo escuro'} style={{ width: 48, height: 48, flexShrink: 0, background: 'transparent', color: 'var(--text-primary)', border: '1px solid var(--border-color)', borderRadius: 10, fontSize: 18, cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          {isDark ? '☀️' : '🌙'}
+        </button>
+        <button type="button" onClick={() => setShowConfirm(true)} style={{ minHeight: 48, flexShrink: 0, background: 'var(--error-bg)', color: 'var(--error-text)', border: 'none', borderRadius: 10, padding: '0 16px', fontWeight: 700, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit' }}>Sair</button>
+        <div style={{ flexBasis: '100%' }}><StatusConexao compacto /></div>
       </header>
       <div className="connection-status-desktop"><StatusConexao compacto /></div>
 
       <aside id="sidebar-desktop">
-        <Link to={user?.role === 'admin' ? '/dashboard' : '/pdv'} aria-label="Página inicial" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 40, textDecoration: 'none' }}>
+        <Link to={perfilEnxuto ? '/agua' : (user?.role === 'admin' ? '/dashboard' : '/pdv')} aria-label="Página inicial" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 40, textDecoration: 'none' }}>
           <img src={branding.logoUrl} alt={branding.name} style={{ width: 48, height: 48, borderRadius: 12, objectFit: 'contain', border: '1px solid var(--border-color)' }} />
           <div>
             <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: 17, color: 'var(--text-primary)' }}>{branding.name}</div>
@@ -286,13 +294,6 @@ export default function Layout({ children }) {
         </button>
         <nav className="sidebar-nav">{groups.map((grupo) => renderGrupo(grupo, false))}</nav>
         <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: 16, marginTop: 'auto' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--accent-light)', marginBottom: 10 }}>
-            <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'var(--success-bg)', color: 'var(--success-text)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 14, flexShrink: 0 }}>{user?.username?.[0]?.toUpperCase()}</div>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user?.username}</div>
-              <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{user?.role}</div>
-            </div>
-          </div>
           <button onClick={() => setShowConfirm(true)} className="btn-logout">Sair</button>
         </div>
       </aside>
@@ -301,7 +302,7 @@ export default function Layout({ children }) {
         <div className="mobile-menu-backdrop" onClick={() => toggleMobileMenu(false)}>
           <div className="mobile-menu-panel" onClick={(e) => e.stopPropagation()}>
             <div className="mobile-menu-header">
-              <Link to={user?.role === 'admin' ? '/dashboard' : '/pdv'} onClick={() => toggleMobileMenu(false)} aria-label="Página inicial" style={{ display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none' }}>
+              <Link to={perfilEnxuto ? '/agua' : (user?.role === 'admin' ? '/dashboard' : '/pdv')} onClick={() => toggleMobileMenu(false)} aria-label="Página inicial" style={{ display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none' }}>
                 <img src={branding.logoUrl} alt={branding.name} style={{ width: 40, height: 40, borderRadius: 10, objectFit: 'contain', border: '1px solid var(--border-color)' }} />
                 <div>
                   <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: 15, color: 'var(--text-primary)' }}>{branding.name}</div>
@@ -312,20 +313,28 @@ export default function Layout({ children }) {
             </div>
             <nav className="mobile-menu-nav">{groups.map((grupo) => renderGrupo(grupo, true))}</nav>
             <div className="mobile-menu-footer">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--accent-light)', marginBottom: 10 }}>
-                <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'var(--success-bg)', color: 'var(--success-text)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 14, flexShrink: 0 }}>{user?.username?.[0]?.toUpperCase()}</div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user?.username}</div>
-                  <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{user?.role}</div>
-                </div>
-              </div>
               <button onClick={() => { setShowConfirm(true); toggleMobileMenu(false); }} className="btn-logout">Sair</button>
             </div>
           </div>
         </div>
       )}
 
-      <main id="main-content">{children || <Outlet />}</main>
+      <main id="main-content">{(() => {
+        const moduloRota = perfilEnxuto ? moduloDaRota(pathAtivo) : null;
+        if (moduloRota && !moduloLigado(modulosEfetivos, moduloRota)) {
+          return (
+            <section style={{ maxWidth: 520, margin: '24px auto', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: 14, padding: 24 }}>
+              <h2 style={{ margin: '0 0 8px', fontSize: 20 }}>{rotuloModulo(moduloRota)} está desligado</h2>
+              <p style={{ margin: '0 0 16px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                Sua loja está na versão enxuta, de venda direta. Se precisar de {rotuloModulo(moduloRota).toLowerCase()},
+                ligue o módulo em Configurações → Módulos, dentro do Meu Comércio.
+              </p>
+              <Link to="/agua?aba=config" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 48, padding: '0 18px', borderRadius: 10, background: 'var(--accent-primary, #14666b)', color: '#fff', fontWeight: 700, textDecoration: 'none' }}>Ir para Configurações → Módulos</Link>
+            </section>
+          );
+        }
+        return children || <Outlet />;
+      })()}</main>
 
       {showConfirm && (
         <div onClick={() => setShowConfirm(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999 }}>
@@ -350,22 +359,22 @@ export default function Layout({ children }) {
         #header-mobile { display: none; }
         #main-content { margin-left: 260px; min-height: 100vh; padding: 24px; overflow-x: hidden; }
         .connection-status-desktop { position: fixed; top: 12px; right: 16px; z-index: 50; }
-        .nav-group-header { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 0; background: transparent; color: var(--text-secondary); font: 700 11px var(--font-body); letter-spacing: 0.04em; cursor: pointer; border-radius: 8px; }
+        .nav-group-header { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 0; background: transparent; color: var(--text-secondary); font: 700 11px var(--font-body); letter-spacing: 0.04em; cursor: pointer; border-radius: 8px; }
         .nav-group-header:hover { background: var(--bg-tertiary); color: var(--text-primary); }
         .nav-group-content { display: grid; gap: 2px; padding: 0 0 8px 8px; }
-        .nav-link { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; color: var(--text-primary); text-decoration: none; font-size: 13px; font-weight: 600; }
+        .nav-link { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 12px; border-radius: 10px; color: var(--text-primary); text-decoration: none; font-size: 13px; font-weight: 600; }
         .nav-link:hover { background: var(--bg-tertiary); }
         .nav-link.active { background: var(--accent-light); color: var(--accent-primary); }
         .nav-link-badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--error-bg); color: var(--error-text); font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
-        .btn-logout { width: 100%; padding: 10px; border: 0; border-radius: 10px; background: var(--error-bg); color: var(--error-text); font-weight: 700; cursor: pointer; }
-        .hamburger { background: transparent; border: 0; font-size: 22px; cursor: pointer; color: var(--text-primary); }
+        .btn-logout { width: 100%; min-height: 48px; padding: 10px; border: 0; border-radius: 10px; background: var(--error-bg); color: var(--error-text); font-weight: 700; cursor: pointer; }
+        .hamburger { width: 48px; height: 48px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: transparent; border: 1px solid var(--border-color); border-radius: 10px; font-size: 22px; cursor: pointer; color: var(--text-primary); }
         .mobile-menu-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 80; }
         .mobile-menu-panel { width: min(320px, 88vw); height: 100dvh; background: var(--bg-secondary); padding: 16px; display: flex; flex-direction: column; overflow: auto; }
         .mobile-menu-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
-        .mobile-menu-close { border: 0; background: var(--bg-tertiary); border-radius: 8px; width: 36px; height: 36px; cursor: pointer; }
+        .mobile-menu-close { border: 0; background: var(--bg-tertiary); border-radius: 8px; width: 48px; height: 48px; cursor: pointer; font-size: 16px; }
         @media (max-width: 900px) {
           #sidebar-desktop { display: none; }
-          #header-mobile { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--bg-secondary); border-bottom: 1px solid var(--border-color); position: sticky; top: 0; z-index: 30; }
+          #header-mobile { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; background: var(--bg-secondary); border-bottom: 1px solid var(--border-color); position: sticky; top: 0; z-index: 30; }
           #main-content { margin-left: 0; padding: 16px; }
           .connection-status-desktop { display: none; }
         }

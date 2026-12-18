@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { CATALOGO_MODULOS, normalizarModulos, publicarModulos } from '../config/modulosComercio.js';
 import {
   aguaDemoMode, carregarAgua, registrarVendaAgua, salvarProdutoAgua,
   importarXmlCompraAgua, salvarClienteAgua, ajustarEstoqueAgua, baixarFiadoAgua,
@@ -24,7 +26,8 @@ function baixarArquivo(nome, conteudo, tipo = 'application/xml') {
 }
 
 export default function DepositoAgua() {
-  const [aba, setAba] = useState('dashboard');
+  const [searchParams] = useSearchParams();
+  const [aba, setAba] = useState(() => (ABAS.some(([id]) => id === searchParams.get('aba')) ? searchParams.get('aba') : 'dashboard'));
   const [dados, setDados] = useState(null);
   const [erro, setErro] = useState('');
   const [ok, setOk] = useState('');
@@ -110,6 +113,10 @@ export default function DepositoAgua() {
   // back-end usam a mesma fórmula). Início e Dinheiro do mês leem os
   // mesmos campos — nenhum rótulo com valor diferente entre telas.
   const contaDoMes = dados?.financeiro?.contaDoMes || null;
+
+  useEffect(() => {
+    if (dados?.config?.modulos) publicarModulos(dados.config.modulos);
+  }, [dados?.config?.modulos]);
 
   if (!dados) {
     return <main className="agua"><h1>Depósito de Água</h1>{erro ? <p className="erro">{erro}</p> : <p>Carregando…</p>}</main>;
@@ -583,20 +590,42 @@ export default function DepositoAgua() {
             </div>
             <div className="acoes"><button className="botao" type="submit">Salvar configurações</button></div>
           </form>
-          <h2 style={{ marginTop: 24 }}>Sua marca e seus módulos</h2>
+          <h2 style={{ marginTop: 24 }}>Módulos</h2>
+          <p className="sub">
+            Sua loja está na versão enxuta, de venda direta e poucos produtos.
+            Ligue só o que você usa — o que estiver desligado some do menu.
+          </p>
+          <div className="modulos-lista">
+            {CATALOGO_MODULOS.map((modulo) => {
+              const ligados = normalizarModulos(config.modulos);
+              const ligado = ligados[modulo.id];
+              return (
+                <div className="modulo-linha" key={modulo.id}>
+                  <div className="modulo-texto">
+                    <strong>{modulo.label}</strong>
+                    <span>{modulo.descricao}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className={ligado ? 'modulo-toggle ligado' : 'modulo-toggle'}
+                    aria-pressed={ligado}
+                    aria-label={`${ligado ? 'Desligar' : 'Ligar'} módulo ${modulo.label}`}
+                    onClick={() => executar(
+                      () => salvarConfigAgua({ modulos: { ...ligados, [modulo.id]: !ligado } }),
+                      `Módulo ${modulo.label} ${ligado ? 'desligado' : 'ligado'}.`,
+                    )}
+                  >
+                    {ligado ? 'Ligado' : 'Desligado'}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
           <p className="sub">
             Marca da loja: <strong>{config.branding?.name || config.razaoSocial || '—'}</strong>
             {config.branding?.themeColor ? ` · cor ${config.branding.themeColor}` : ''}.
             Cada vendedor vê a própria marca no celular, sem aplicativo separado.
           </p>
-          <ul>
-            <li>Núcleo (venda, estoque, clientes, dinheiro do mês): sempre ligado</li>
-            <li>Módulo água/vasilhame: {config.modulos?.aguaVasilhame ? 'ligado' : 'desligado'}</li>
-            <li>Módulo fiscal NF-e: {config.modulos?.fiscalNfe ? 'ligado' : 'desligado'}</li>
-            <li>Módulo fiado: {config.modulos?.fiado ? 'ligado' : 'desligado'}</li>
-            <li>Módulo entrega: {config.modulos?.entrega ? 'ligado' : 'desligado'}</li>
-          </ul>
-          <p className="sub">Ligar/desligar módulo e trocar a marca é feito pela Fox Tail no provisionamento da loja.</p>
           <p className="sub" style={{ marginTop: 14 }}>
             O certificado A1 nunca fica nesta tela nem no navegador: ele mora no cofre do servidor.
             Senha do gov.br também nunca é pedida ou guardada aqui.

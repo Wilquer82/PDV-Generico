@@ -16,13 +16,13 @@ const User = require('../models/User');
 const Configuracoes = require('../models/Configuracoes');
 const { AguaConfig } = require('../models/Agua');
 const { runWithTenant } = require('../utils/tenantContext');
-const { resolverBancoTenant, modulosAtivos, MODULOS } = require('../utils/tenantDb');
+const { resolverBancoTenant, modulosAtivos, MODULOS, MODULOS_PADRAO } = require('../utils/tenantDb');
 
 const router = express.Router();
 
 function sanitizarModulos(entrada = {}, ramo) {
   const modulos = {};
-  MODULOS.forEach((m) => { modulos[m] = entrada[m] !== undefined ? Boolean(entrada[m]) : m !== 'aguaVasilhame'; });
+  MODULOS.forEach((m) => { modulos[m] = entrada[m] !== undefined ? Boolean(entrada[m]) : MODULOS_PADRAO[m]; });
   if (ramo === 'deposito_agua' && entrada.aguaVasilhame === undefined) modulos.aguaVasilhame = true;
   return modulos;
 }

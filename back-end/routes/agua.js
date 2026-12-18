@@ -16,7 +16,7 @@ const {
   aplicarVenda, parseXmlCompra, classificarFiscal, calcularFinanceiro,
   simularPreco, montarXmlNFe, round2, parseCaderninho,
 } = require('../utils/aguaCore');
-const { moduloAtivo, modulosAtivos } = require('../utils/tenantDb');
+const { moduloAtivo, modulosAtivos, MODULOS } = require('../utils/tenantDb');
 const Configuracoes = require('../models/Configuracoes');
 const sefaz = require('../utils/sefazSp');
 
@@ -607,7 +607,16 @@ router.patch('/config', async (req, res, next) => {
     ];
     campos.forEach((c) => { if (req.body?.[c] !== undefined) config[c] = req.body[c]; });
     await config.save();
-    res.json(config);
+    // Dono liga/desliga módulos da própria loja (Configurações → Módulos).
+    if (req.body?.modulos && req.tenant) {
+      const atuais = modulosAtivos(req.tenant);
+      MODULOS.forEach((m) => {
+        if (req.body.modulos[m] !== undefined) atuais[m] = Boolean(req.body.modulos[m]);
+      });
+      req.tenant.modulos = atuais;
+      await req.tenant.save();
+    }
+    res.json({ ...config.toObject(), modulos: modulosAtivos(req.tenant) });
   } catch (e) { next(e); }
 });
 

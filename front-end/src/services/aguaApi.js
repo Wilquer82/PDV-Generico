@@ -25,7 +25,7 @@ function seed() {
       valorReposicaoVasilhame: 25, percentualProlabore: 50,
       reservaGiroAlvo: 2000, reservaGiroAtual: 500, dasMensal: 80, prazoFornecedorDias: 7,
       ramo: 'deposito_agua',
-      modulos: { aguaVasilhame: true, fiscalNfe: true, fiado: true, entrega: true },
+      modulos: { aguaVasilhame: true, fiscalNfe: true, fiado: true, entrega: true, comandas: false, mesas: false, delivery: false, cardapio: false, cozinha: false, producao: false, reservas: false, gestaoAvancada: false },
       branding: { name: 'Águas Exemplo (demonstração)', logoUrl: '', themeColor: '#14666b', tagline: 'Sair do caderninho' },
     },
     produtos: [
